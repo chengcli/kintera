@@ -20,7 +20,8 @@ start and call variants are parameters of those tests:
   test_unequilibrated_reference_refused_then_equilibrated   a reference that is not the
       solve's fixed point is refused with the reason named; after equilibrate_reference it
       is accepted (dry row and cell mass kept), re-equilibrates within the bound, and is
-      exactly zero at rest in both dtypes, on a shallow and on a deep cold-top column.
+      exactly zero at rest in both dtypes, on a shallow and on a deep cold-top column; the
+      cached reference is matched by value, so rows rewritten through .data are refused.
 
 The FP32 difference of totals as a control (how far it misses the sub-ulp row) is review
 evidence and lives in the PR body, not here.
@@ -145,6 +146,11 @@ def test_reference_column_returns_zero(tmp_path, solver, dtype, warm, device):
     th.solve_mode = kintera.SolveMode.fixed
     inc = th.forward_increments(rows, e, zero_rows, zero_e, warm)
     assert torch.equal(inc, torch.zeros_like(inc)), ("after a solve-mode change", inc)
+    # a reference held as inference tensors (no version counter) is matched by value
+    with torch.inference_mode():
+        rows_i, e_i = rows.clone(), e.clone()
+    inc = th.forward_increments(rows_i, e_i, zero_rows, zero_e, warm)
+    assert torch.equal(inc, torch.zeros_like(inc)), ("inference-mode reference", inc)
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
@@ -221,3 +227,8 @@ def test_unequilibrated_reference_refused_then_equilibrated(tmp_path, solver, de
         inc = th.forward_increments(eq, e, torch.zeros_like(eq, dtype=dtype),
                                     torch.zeros_like(e, dtype=dtype))
         assert torch.equal(inc, torch.zeros_like(inc)), (dtype, inc)
+    # the cache is matched by value, not by tensor identity: writing the unequilibrated
+    # rows into the accepted tensor through .data (no version bump) is seen, and refused
+    eq.data.copy_(rows)
+    with pytest.raises(RuntimeError, match="not equilibrated"):
+        th.forward_increments(eq, e, torch.zeros_like(eq), torch.zeros_like(e))

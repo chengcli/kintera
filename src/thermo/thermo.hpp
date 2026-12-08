@@ -298,11 +298,13 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   //! the solve runs in float64; the result (1 + ny, ...) in the working dtype
   //! is the species increment of the adjustment, (y_after - y_before) * rho,
   //! minus the reference column's own increment, cached at the first call for
-  //! this reference and solve mode (closure (ii)); increments below
-  //! kReferenceIncrementBound times the cell density (the solve's round-off)
-  //! are returned as exact zero, so a zero increment marks a cell the solve
-  //! did not change: a column at rest returns exactly zero. The dry row is
-  //! always zero and the internal energy is unchanged by construction.
+  //! this reference, solve mode and options (closure (ii)); a cell whose
+  //! species increments are all below kReferenceIncrementBound times its
+  //! density (the solve's round-off) returns exact zero for every row, so a
+  //! zero increment marks a cell the solve did not change and a flushed cell
+  //! stays mass-neutral; a genuine increment that small is deferred to a
+  //! later step, not lost. A column at rest returns exactly zero. The dry
+  //! row is always zero and the internal energy is unchanged by construction.
   torch::Tensor forward_increments(torch::Tensor const& rho_ref,
                                    torch::Tensor const& e_ref,
                                    torch::Tensor const& drho,
@@ -334,14 +336,14 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   ThermoTablesPtr tables_;  // of the last prepare(); reset() drops it
   torch::Tensor failures_;
   //! forward_increments: the reference column's own species increment
-  //! (ny, ...) float64, the reference it was made from, the solve mode it was
-  //! made with, and the identity (storage, version) of the tensors last seen,
-  //! so that the per-call check is a pointer compare and not a device reduce
+  //! (ny, ...) float64, the reference it was made from, and the solve mode and
+  //! options digest it was made with. The reference is matched by value
+  //! (torch::equal): an identity shortcut on storage and version counter
+  //! would miss writes through .data or .numpy(), which do not bump the
+  //! version, and inference tensors carry no version at all
   torch::Tensor ref_increment_, ref_rho_, ref_e_;
   SolveMode ref_solve_mode_ = SolveMode::automatic;
-  void const* ref_rho_impl_ = nullptr;
-  void const* ref_e_impl_ = nullptr;
-  int64_t ref_rho_version_ = -1, ref_e_version_ = -1;
+  uint64_t ref_options_digest_ = 0;
   torch::Tensor const& _counter(torch::Device device);  // made if missing
   //! the last warm start, or a cold one (in place when the buffers fit)
   void _active_set(torch::Device device, torch::IntArrayRef shape, bool cold);
