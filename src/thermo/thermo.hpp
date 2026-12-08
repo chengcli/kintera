@@ -1,11 +1,9 @@
 #pragma once
 
 // C/C++
-#include <limits>
-
-// C/C++
 #include <initializer_list>
 #include <iomanip>
+#include <limits>
 
 // torch
 #include <ATen/native/DispatchStub.h>
@@ -298,10 +296,13 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   //! the stored departures in the working dtype (de without kinetic energy).
   //! Totals are formed in float64 from the exact upcast of the departures and
   //! the solve runs in float64; the result (1 + ny, ...) in the working dtype
-  //! is the species increment of the adjustment minus the reference column's
-  //! own increment, cached at the first call for this reference (closure (ii)):
-  //! a column at rest returns exactly zero. The dry row is always zero and the
-  //! internal energy is unchanged by construction.
+  //! is the species increment of the adjustment, (y_after - y_before) * rho,
+  //! minus the reference column's own increment, cached at the first call for
+  //! this reference and solve mode (closure (ii)); increments below
+  //! kReferenceIncrementBound times the cell density (the solve's round-off)
+  //! are returned as exact zero, so a zero increment marks a cell the solve
+  //! did not change: a column at rest returns exactly zero. The dry row is
+  //! always zero and the internal energy is unchanged by construction.
   torch::Tensor forward_increments(torch::Tensor const& rho_ref,
                                    torch::Tensor const& e_ref,
                                    torch::Tensor const& drho,
@@ -318,10 +319,14 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
                                       torch::Tensor const& e_ref);
   //! the setup refusal of closure (ii): forward_increments refuses a
   //! reference whose own increment, per cell, exceeds this fraction of the
-  //! cell's total density: 4096 eps of the float64 solve (9.1e-13), ten
-  //! times the fixed-point noise of the partition solve on an equilibrated
-  //! column (8e-14 of rho measured, T 279-300 K, vapor up to 3 % of rho); a
-  //! real adjustment of 1e-6 relative supersaturation is 1e-8 of rho
+  //! cell's total density: 4096 eps of the float64 solve (9.1e-13). Measured
+  //! on an equilibrated column (a second equilibrate_reference on the output
+  //! of the first) the solve's own noise is at most 3.5e-16 of rho (about
+  //! 1.6 eps, deep 300-200 K column, partition solve; the KKT path 4e-18), so
+  //! the bound sits 2600x above it; a column analytically saturated but never
+  //! passed through the solve is first adjusted by 8e-14 of rho and is still
+  //! accepted; a real adjustment of 1e-6 relative supersaturation is 1e-8 of
+  //! rho and is refused
   static constexpr double kReferenceIncrementBound =
       4096. * std::numeric_limits<double>::epsilon();
 
@@ -329,8 +334,14 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   ThermoTablesPtr tables_;  // of the last prepare(); reset() drops it
   torch::Tensor failures_;
   //! forward_increments: the reference column's own species increment
-  //! (ny, ...) float64, and the reference it was made from
+  //! (ny, ...) float64, the reference it was made from, the solve mode it was
+  //! made with, and the identity (storage, version) of the tensors last seen,
+  //! so that the per-call check is a pointer compare and not a device reduce
   torch::Tensor ref_increment_, ref_rho_, ref_e_;
+  SolveMode ref_solve_mode_ = SolveMode::automatic;
+  void const* ref_rho_impl_ = nullptr;
+  void const* ref_e_impl_ = nullptr;
+  int64_t ref_rho_version_ = -1, ref_e_version_ = -1;
   torch::Tensor const& _counter(torch::Device device);  // made if missing
   //! the last warm start, or a cold one (in place when the buffers fit)
   void _active_set(torch::Device device, torch::IntArrayRef shape, bool cold);

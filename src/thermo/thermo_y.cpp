@@ -347,21 +347,31 @@ torch::Tensor ThermoYImpl::forward_increments(torch::Tensor const& rho_ref,
               "forward_increments: rho_ref (1 + ny, ...), e_ref (...), drho "
               "like rho_ref, de like e_ref");
   int ny = rho_ref.size(0) - 1;
-  // the species rows after the adjustment of a total state, float64
+  // the species increment of the adjustment of a total state, float64:
+  // (y_after - y_before) * rho, so a cell the solve leaves alone is exactly 0
   auto adjust = [&](torch::Tensor const& rows, torch::Tensor const& e,
                     bool warm) {
     auto rho = rows.sum(0);
-    auto yfrac = rows.narrow(0, 1, ny) / rho;
+    auto y0 = rows.narrow(0, 1, ny) / rho;
+    auto yfrac = y0.clone();
     forward(rho, e, yfrac, warm);
-    return yfrac * rho;
+    return (yfrac - y0) * rho;
   };
   // closure (ii): the reference column's own increment, once per reference
-  if (!ref_increment_.defined() || !ref_rho_.defined() ||
-      ref_rho_.sizes() != rho_ref.sizes() ||
-      ref_rho_.device() != rho_ref.device() ||
-      !torch::equal(ref_rho_, rho_ref) || !torch::equal(ref_e_, e_ref)) {
-    auto inc =
-        adjust(rho_ref, e_ref, /*warm=*/false) - rho_ref.narrow(0, 1, ny);
+  // and solve mode. The same tensors (storage and version) as last time are
+  // a hit without a device compare; other tensors are compared by value
+  bool same = ref_increment_.defined() && solve_mode == ref_solve_mode_ &&
+              rho_ref.unsafeGetTensorImpl() == ref_rho_impl_ &&
+              rho_ref._version() == ref_rho_version_ &&
+              e_ref.unsafeGetTensorImpl() == ref_e_impl_ &&
+              e_ref._version() == ref_e_version_;
+  if (!same && ref_increment_.defined() && solve_mode == ref_solve_mode_ &&
+      ref_rho_.sizes() == rho_ref.sizes() &&
+      ref_rho_.device() == rho_ref.device() &&
+      torch::equal(ref_rho_, rho_ref) && torch::equal(ref_e_, e_ref))
+    same = true;
+  if (!same) {
+    auto inc = adjust(rho_ref, e_ref, /*warm=*/false);
     // the setup refusal (CANOE-79): the reference must be equilibrated, so
     // that the cached increment is round-off and never a real adjustment
     auto rel = (inc.abs() / rho_ref.sum(0)).max().item<double>();
@@ -374,13 +384,24 @@ torch::Tensor ThermoYImpl::forward_increments(torch::Tensor const& rho_ref,
     ref_rho_ = rho_ref.clone();
     ref_e_ = e_ref.clone();
     ref_increment_ = inc;
+    ref_solve_mode_ = solve_mode;
   }
+  ref_rho_impl_ = rho_ref.unsafeGetTensorImpl();
+  ref_rho_version_ = rho_ref._version();
+  ref_e_impl_ = e_ref.unsafeGetTensorImpl();
+  ref_e_version_ = e_ref._version();
   // the exact upcast of the departures: totals in float64
   auto rows = rho_ref + drho.to(torch::kFloat64);
   auto e = e_ref + de.to(torch::kFloat64);
-  auto species = adjust(rows, e, warm_start);
+  auto inc = adjust(rows, e, warm_start) - ref_increment_;
+  // a cell the solve changed only within its round-off (the partition branch
+  // rewrites a subsaturated cell's concentrations by an ulp or so) returns
+  // exactly zero: increments below the setup bound, a fraction of the cell
+  // density, are flushed, so that a zero increment marks an untouched cell
+  inc = torch::where(inc.abs() <= kReferenceIncrementBound * rows.sum(0),
+                     torch::zeros_like(inc), inc);
   auto out = torch::zeros_like(rows);  // the dry row stays zero
-  out.narrow(0, 1, ny).copy_(species - rows.narrow(0, 1, ny) - ref_increment_);
+  out.narrow(0, 1, ny).copy_(inc);
   return out.to(drho.scalar_type());
 }
 

@@ -13,8 +13,14 @@ start and call variants are parameters of those tests:
       partition (auto) and kkt solvers, FP32 and FP64 departures, cold and warm starts,
       on the first and the second call.
   test_perturbed_column_matches_fp64      a perturbed column gives increments within a few
-      FP32 ulps of the FP64 totals path, with the dry row exactly zero and vapor + cloud
-      mass-neutral, including a vapor departure below one FP32 ulp of the reference vapor.
+      FP32 ulps of the FP64 totals path, with the dry row exactly zero, vapor + cloud
+      mass-neutral, cells the solve leaves alone exactly zero (its round-off included), and
+      a vapor departure below one FP32 ulp of the reference vapor in a saturated cell seen
+      by the solve (kept, not lost).
+  test_unequilibrated_reference_refused_then_equilibrated   a reference that is not the
+      solve's fixed point is refused with the reason named; after equilibrate_reference it
+      is accepted (dry row and cell mass kept), re-equilibrates within the bound, and is
+      exactly zero at rest in both dtypes, on a shallow and on a deep cold-top column.
 
 The FP32 difference of totals as a control (how far it misses the sub-ulp row) is review
 evidence and lives in the PR body, not here.
@@ -135,6 +141,10 @@ def test_reference_column_returns_zero(tmp_path, solver, dtype, warm, device):
         inc = th.forward_increments(rows, e, zero_rows, zero_e, warm)
         assert inc.dtype == dtype and inc.shape == rows.shape
         assert torch.equal(inc, torch.zeros_like(inc)), (call, inc)
+    # a solve-mode change refreshes the cached reference increment: still exact zero
+    th.solve_mode = kintera.SolveMode.fixed
+    inc = th.forward_increments(rows, e, zero_rows, zero_e, warm)
+    assert torch.equal(inc, torch.zeros_like(inc)), ("after a solve-mode change", inc)
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
@@ -144,16 +154,16 @@ def test_perturbed_column_matches_fp64(tmp_path, solver, dtype, device):
     th = _th(tmp_path, solver, device)
     th64 = _th(tmp_path, solver, device)
     rows, e = _reference(th, device=device)
-    # departures: warming by 400 J/m3, 2 % more vapor (the saturated half condenses),
-    # and in cell 1 a vapor departure below one FP32 ulp of the reference vapor
+    # departures: warming by 400 J/m3 and 1 % more dry air (which cools the mixture),
+    # 2 % more vapor in the saturated upper half (it condenses), 30 % less vapor in the
+    # unsaturated lower half (it stays unsaturated: the solve leaves those cells alone)
+    n = rows.shape[1]
     drho = torch.zeros_like(rows)
     drho[0] = 1.0e-2
-    drho[1] = 0.02 * rows[1]
-    drho[1, 1] = 1.0e-9 * rows[1, 1]
+    drho[1, n // 2:] = 0.02 * rows[1, n // 2:]
+    drho[1, : n // 2] = -0.3 * rows[1, : n // 2]
     de = torch.full_like(e, 400.0)
     d_s, e_s = drho.to(dtype), de.to(dtype)
-    assert d_s[1, 1] != 0.0  # the sub-ulp departure is representable as a stored departure
-    assert (rows[1, 1].to(torch.float32) + d_s[1, 1].float()) == rows[1, 1].to(torch.float32)
     inc = th.forward_increments(rows, e, d_s, e_s)
     assert inc.dtype == dtype
     # the departures the solver saw are the exact upcasts of the stored ones
@@ -162,6 +172,23 @@ def test_perturbed_column_matches_fp64(tmp_path, solver, dtype, device):
     assert ((inc[1:].double() - inc_ref).abs() <= tol).all(), (inc[1:], inc_ref)
     assert torch.equal(inc[0], torch.zeros_like(inc[0]))  # the dry row never moves
     assert (inc[1:].double().sum(0).abs() <= 64 * EPS32 * inc_ref.abs().max()).all()  # mass-neutral
+    # cells the solve leaves alone (the unsaturated lower half) come back exactly zero,
+    # the solve's own round-off included: the stored departure is kept as it is
+    assert torch.equal(inc[:, : n // 2], torch.zeros_like(inc[:, : n // 2])), inc[:, : n // 2]
+    # a vapor departure below one FP32 ulp of the reference vapor in a saturated cell is
+    # seen by the solve: the increment moves by a fraction of it (the excess condenses, the
+    # latent heat raises the saturation), never lost
+    d_sub = (1.0e-9 * rows[1, n - 1]).to(dtype)
+    assert (rows[1, n - 1].to(torch.float32) + d_sub.float()) == rows[1, n - 1].to(torch.float32)
+    d2 = d_s.clone()
+    d2[1, n - 1] = d_sub
+    inc2 = th.forward_increments(rows, e, d2, e_s)
+    expect = -(d_sub.double() - d_s[1, n - 1].double())
+    # the vapor row's increment follows the departure: the same sign, within the
+    # condensed fraction (between 10 % and 100 % of it)
+    delta = inc2[1, n - 1].double() - inc[1, n - 1].double()
+    assert 0.1 * abs(expect) <= abs(delta) <= 1.0 * abs(expect) * (1 + 1e-6) + 64 * EPS64 * rows[1, n - 1], (delta, expect)
+    assert delta * expect > 0, (delta, expect)
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
