@@ -194,4 +194,3 @@ def test_unequilibrated_reference_refused_then_equilibrated(tmp_path, solver, de
         inc = th.forward_increments(eq, e, torch.zeros_like(eq, dtype=dtype),
                                     torch.zeros_like(e, dtype=dtype))
         assert torch.equal(inc, torch.zeros_like(inc)), (dtype, inc)
-

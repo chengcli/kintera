@@ -360,16 +360,17 @@ torch::Tensor ThermoYImpl::forward_increments(torch::Tensor const& rho_ref,
       ref_rho_.sizes() != rho_ref.sizes() ||
       ref_rho_.device() != rho_ref.device() ||
       !torch::equal(ref_rho_, rho_ref) || !torch::equal(ref_e_, e_ref)) {
-    auto inc = adjust(rho_ref, e_ref, /*warm=*/false) - rho_ref.narrow(0, 1, ny);
+    auto inc =
+        adjust(rho_ref, e_ref, /*warm=*/false) - rho_ref.narrow(0, 1, ny);
     // the setup refusal (CANOE-79): the reference must be equilibrated, so
     // that the cached increment is round-off and never a real adjustment
     auto rel = (inc.abs() / rho_ref.sum(0)).max().item<double>();
-    TORCH_CHECK(rel <= kReferenceIncrementBound,
-                "forward_increments: the reference column is not equilibrated: "
-                "its own adjustment moves a species row by ",
-                rel, " of the cell density, above the bound ",
-                kReferenceIncrementBound,
-                " (4096 eps of the float64 solve); equilibrate_reference() first");
+    TORCH_CHECK(
+        rel <= kReferenceIncrementBound,
+        "forward_increments: the reference column is not equilibrated: "
+        "its own adjustment moves a species row by ",
+        rel, " of the cell density, above the bound ", kReferenceIncrementBound,
+        " (4096 eps of the float64 solve); equilibrate_reference() first");
     ref_rho_ = rho_ref.clone();
     ref_e_ = e_ref.clone();
     ref_increment_ = inc;
@@ -379,15 +380,15 @@ torch::Tensor ThermoYImpl::forward_increments(torch::Tensor const& rho_ref,
   auto e = e_ref + de.to(torch::kFloat64);
   auto species = adjust(rows, e, warm_start);
   auto out = torch::zeros_like(rows);  // the dry row stays zero
-  out.narrow(0, 1, ny)
-      .copy_(species - rows.narrow(0, 1, ny) - ref_increment_);
+  out.narrow(0, 1, ny).copy_(species - rows.narrow(0, 1, ny) - ref_increment_);
   return out.to(drho.scalar_type());
 }
 
 torch::Tensor ThermoYImpl::equilibrate_reference(torch::Tensor const& rho_ref,
                                                  torch::Tensor const& e_ref) {
   TORCH_CHECK(rho_ref.scalar_type() == torch::kFloat64 &&
-                  e_ref.scalar_type() == torch::kFloat64 && rho_ref.dim() >= 2 &&
+                  e_ref.scalar_type() == torch::kFloat64 &&
+                  rho_ref.dim() >= 2 &&
                   e_ref.sizes() == rho_ref.sizes().slice(1),
               "equilibrate_reference: rho_ref (1 + ny, ...) and e_ref (...) "
               "float64");
