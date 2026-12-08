@@ -361,7 +361,13 @@ torch::Tensor ThermoYImpl::forward_increments(torch::Tensor const& rho_ref,
   // solve mode and options. The reference is matched by value: a shortcut on
   // storage identity and version counter would miss writes through .data or
   // .numpy() (no version bump) and fails on inference tensors (no version)
+  // the solver settings forward() reads per call are not in the species
+  // digest: hash them next to it, so a uv_solver, ftol or max_iter change
+  // refreshes the cache (and with it the equilibration refusal)
   auto digest = options_digest(options);
+  fnv1a(digest, options->uv_solver());
+  fnv1a(digest, options->ftol());
+  fnv1a(digest, options->max_iter());
   bool same = ref_increment_.defined() && solve_mode == ref_solve_mode_ &&
               digest == ref_options_digest_ &&
               ref_rho_.sizes() == rho_ref.sizes() &&
@@ -395,7 +401,11 @@ torch::Tensor ThermoYImpl::forward_increments(torch::Tensor const& rho_ref,
   // marks an untouched cell and a flushed cell stays mass-neutral. A genuine
   // increment that small (a 1e-12 kg/m^3 condensation) is deferred, not lost:
   // the departure stays in the stored rows and condenses on a later step
-  auto keep = (inc.abs() > kReferenceIncrementBound * rows.sum(0)).any(0);
+  // written as "not (every row below the bound)" so that a NaN increment is
+  // kept, with its whole cell, instead of being flushed to a silent zero
+  auto keep = (inc.abs() <= kReferenceIncrementBound * rows.sum(0))
+                  .logical_not()
+                  .any(0);
   inc = torch::where(keep.unsqueeze(0), inc, torch::zeros_like(inc));
   auto out = torch::zeros_like(rows);  // the dry row stays zero
   out.narrow(0, 1, ny).copy_(inc);
