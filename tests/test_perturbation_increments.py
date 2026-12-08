@@ -21,6 +21,7 @@ evidence and lives in the PR body, not here.
 """
 import pytest
 import torch
+import kintera
 from kintera import (ThermoOptions, ThermoY, eval_const_cv_pressure_delta,
                      eval_const_cv_temperature_delta)
 
@@ -56,9 +57,22 @@ def _th(tmp_path, solver, device="cpu"):
     return th
 
 
-def _reference(th, n=8, device="cpu"):
+def _reference(th, n=8, device="cpu", deep=False):
     """a column: T_h from 300 K to 279 K, dry 1.1 kg/m3, the lower half at 90 % of
-    saturation without cloud, the upper half saturated with 1 g/m3 of cloud"""
+    saturation without cloud, the upper half saturated with 1 g/m3 of cloud; deep:
+    32 cells from 300 K to 200 K, dry density falling from 1.1 to 0.1 kg/m3,
+    saturated with 0.1 g/m3 of cloud in every cell (the Bryan-like cold top: the
+    vapor row is a trace of 1e-5 of the cell density there)"""
+    if deep:
+        n = 32
+        T = torch.linspace(300.0, 200.0, n, device=device)
+        rows = torch.zeros(3, n, device=device)
+        rows[0] = 1.1 * torch.exp(torch.linspace(0.0, -2.4, n, device=device))
+        rows[1] = _svp(T) * MU_H2O / (RGAS * T)
+        rows[2] = 1.0e-4
+        rho = rows.sum(0)
+        V = th.compute("DY->V", (rho, rows[1:] / rho))
+        return rows, th.compute("VT->U", (V, T))
     T = torch.linspace(300.0, 279.0, n, device=device)
     rho_sat = _svp(T) * MU_H2O / (RGAS * T)
     rows = torch.zeros(3, n, device=device)
@@ -148,3 +162,36 @@ def test_perturbed_column_matches_fp64(tmp_path, solver, dtype, device):
     assert ((inc[1:].double() - inc_ref).abs() <= tol).all(), (inc[1:], inc_ref)
     assert torch.equal(inc[0], torch.zeros_like(inc[0]))  # the dry row never moves
     assert (inc[1:].double().sum(0).abs() <= 64 * EPS32 * inc_ref.abs().max()).all()  # mass-neutral
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+@pytest.mark.parametrize("device", DEVICES)
+@pytest.mark.parametrize("column", ["shallow", "deep"])
+def test_unequilibrated_reference_refused_then_equilibrated(tmp_path, solver, device, column):
+    """CANOE-79 setup rule: a reference whose own adjustment is a real change (here
+    the saturated cells supersaturated by 30 %) is refused with the reason named; the
+    same reference equilibrated once with the same solve is accepted, keeps the
+    dry row and the cell mass, re-equilibrates within the bound (the solve's
+    fixed-point noise, measured on the shallow and on the deep cold-top column),
+    and returns exact zero at rest in both dtypes"""
+    th = _th(tmp_path, solver, device)
+    rows, e = _reference(th, device=device, deep=column == "deep")
+    n = rows.shape[1]
+    sat = slice(0, n) if column == "deep" else slice(n // 2, n)
+    rows[1, sat] *= 1.3
+    with pytest.raises(RuntimeError, match="not equilibrated"):
+        th.forward_increments(rows, e, torch.zeros_like(rows), torch.zeros_like(e))
+    eq = th.equilibrate_reference(rows, e)
+    assert eq.dtype == torch.float64 and eq.shape == rows.shape
+    assert torch.equal(eq[0], rows[0])  # the dry row is never moved
+    assert ((eq.sum(0) - rows.sum(0)).abs() <= 8 * EPS64 * rows.sum(0)).all()  # cell mass kept
+    assert (eq[1, sat] < rows[1, sat]).all()  # the excess vapor condensed
+    # the solve's own fixed-point noise on the equilibrated column stays under the bound
+    noise = ((th.equilibrate_reference(eq, e) - eq).abs() / eq.sum(0)).max().item()
+    print(f"\nre-equilibration noise {column} {solver} {device}: {noise:.3e} of rho (bound {kintera.reference_increment_bound:.3e})")
+    assert noise <= kintera.reference_increment_bound, noise
+    for dtype in DTYPES:
+        inc = th.forward_increments(eq, e, torch.zeros_like(eq, dtype=dtype),
+                                    torch.zeros_like(e, dtype=dtype))
+        assert torch.equal(inc, torch.zeros_like(inc)), (dtype, inc)
+

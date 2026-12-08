@@ -1,6 +1,9 @@
 #pragma once
 
 // C/C++
+#include <limits>
+
+// C/C++
 #include <initializer_list>
 #include <iomanip>
 
@@ -306,6 +309,21 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
                                    bool warm_start = false);
   //! drop the cached reference increment (a new reference column)
   void reset_reference_increment() { ref_increment_ = torch::Tensor(); }
+  //! The reference column equilibrated once with the same solve (CANOE-79):
+  //! rho_ref (1 + ny, ...) and e_ref float64; returns the rows (1 + ny, ...)
+  //! float64 after the adjustment, the dry row unchanged. A reference built
+  //! from a deck profile goes through this once at setup, so that the cached
+  //! increment of closure (ii) only ever removes round-off.
+  torch::Tensor equilibrate_reference(torch::Tensor const& rho_ref,
+                                      torch::Tensor const& e_ref);
+  //! the setup refusal of closure (ii): forward_increments refuses a
+  //! reference whose own increment, per cell, exceeds this fraction of the
+  //! cell's total density: 4096 eps of the float64 solve (9.1e-13), ten
+  //! times the fixed-point noise of the partition solve on an equilibrated
+  //! column (8e-14 of rho measured, T 279-300 K, vapor up to 3 % of rho); a
+  //! real adjustment of 1e-6 relative supersaturation is 1e-8 of rho
+  static constexpr double kReferenceIncrementBound =
+      4096. * std::numeric_limits<double>::epsilon();
 
  private:
   ThermoTablesPtr tables_;  // of the last prepare(); reset() drops it

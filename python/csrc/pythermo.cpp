@@ -60,6 +60,9 @@ void bind_thermo(py::module& m) {
         &kintera::eval_const_cv_temperature_delta, arg("thermal0"), arg("cv0"),
         arg("dthermal"), arg("dcv"));
 
+  // the setup refusal bound of ThermoY::forward_increments (CANOE-79)
+  m.attr("reference_increment_bound") = Y::kReferenceIncrementBound;
+
   py::enum_<kintera::SolveMode>(m, "SolveMode")
       .value("automatic", kintera::SolveMode::automatic)
       .value("eager_exit", kintera::SolveMode::eager_exit)
@@ -72,6 +75,8 @@ void bind_thermo(py::module& m) {
       .def("forward_increments", &Y::forward_increments, arg("rho_ref"),
            arg("e_ref"), arg("drho"), arg("de"), arg("warm_start") = false)
       .def("reset_reference_increment", &Y::reset_reference_increment)
+      .def("equilibrate_reference", &Y::equilibrate_reference, arg("rho_ref"),
+           arg("e_ref"))
       .def("take_saturation_adjustment_failures",
            &Y::take_saturation_adjustment_failures)
       .def("failures", &Y::failures)
