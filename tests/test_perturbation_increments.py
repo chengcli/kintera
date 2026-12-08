@@ -13,8 +13,16 @@ start and call variants are parameters of those tests:
       partition (auto) and kkt solvers, FP32 and FP64 departures, cold and warm starts,
       on the first and the second call.
   test_perturbed_column_matches_fp64      a perturbed column gives increments within a few
-      FP32 ulps of the FP64 totals path, with the dry row exactly zero and vapor + cloud
-      mass-neutral, including a vapor departure below one FP32 ulp of the reference vapor.
+      FP32 ulps of the FP64 totals path, with the dry row exactly zero, vapor + cloud
+      mass-neutral, cells the solve leaves alone exactly zero (its round-off included), and
+      a vapor departure below one FP32 ulp of the reference vapor, alone in a saturated
+      cell, seen by the solve (kept, not lost), and a NaN departure returned as NaN.
+  test_unequilibrated_reference_refused_then_equilibrated   a reference that is not the
+      solve's fixed point is refused with the reason named; after equilibrate_reference it
+      is accepted (dry row and cell mass kept), re-equilibrates within the bound, and is
+      exactly zero at rest in both dtypes, on a shallow and on a deep cold-top column; the
+      cached reference is matched by value, so rows rewritten through .data are refused,
+      and keyed on the solver, so a kkt-accepted column is refused after a switch to auto.
 
 The FP32 difference of totals as a control (how far it misses the sub-ulp row) is review
 evidence and lives in the PR body, not here.
@@ -135,6 +143,15 @@ def test_reference_column_returns_zero(tmp_path, solver, dtype, warm, device):
         inc = th.forward_increments(rows, e, zero_rows, zero_e, warm)
         assert inc.dtype == dtype and inc.shape == rows.shape
         assert torch.equal(inc, torch.zeros_like(inc)), (call, inc)
+    # a solve-mode change refreshes the cached reference increment: still exact zero
+    th.solve_mode = kintera.SolveMode.fixed
+    inc = th.forward_increments(rows, e, zero_rows, zero_e, warm)
+    assert torch.equal(inc, torch.zeros_like(inc)), ("after a solve-mode change", inc)
+    # a reference held as inference tensors (no version counter) is matched by value
+    with torch.inference_mode():
+        rows_i, e_i = rows.clone(), e.clone()
+    inc = th.forward_increments(rows_i, e_i, zero_rows, zero_e, warm)
+    assert torch.equal(inc, torch.zeros_like(inc)), ("inference-mode reference", inc)
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
@@ -144,16 +161,16 @@ def test_perturbed_column_matches_fp64(tmp_path, solver, dtype, device):
     th = _th(tmp_path, solver, device)
     th64 = _th(tmp_path, solver, device)
     rows, e = _reference(th, device=device)
-    # departures: warming by 400 J/m3, 2 % more vapor (the saturated half condenses),
-    # and in cell 1 a vapor departure below one FP32 ulp of the reference vapor
+    # departures: warming by 400 J/m3 and 1 % more dry air (which cools the mixture),
+    # 2 % more vapor in the saturated upper half (it condenses), 30 % less vapor in the
+    # unsaturated lower half (it stays unsaturated: the solve leaves those cells alone)
+    n = rows.shape[1]
     drho = torch.zeros_like(rows)
     drho[0] = 1.0e-2
-    drho[1] = 0.02 * rows[1]
-    drho[1, 1] = 1.0e-9 * rows[1, 1]
+    drho[1, n // 2:] = 0.02 * rows[1, n // 2:]
+    drho[1, : n // 2] = -0.3 * rows[1, : n // 2]
     de = torch.full_like(e, 400.0)
     d_s, e_s = drho.to(dtype), de.to(dtype)
-    assert d_s[1, 1] != 0.0  # the sub-ulp departure is representable as a stored departure
-    assert (rows[1, 1].to(torch.float32) + d_s[1, 1].float()) == rows[1, 1].to(torch.float32)
     inc = th.forward_increments(rows, e, d_s, e_s)
     assert inc.dtype == dtype
     # the departures the solver saw are the exact upcasts of the stored ones
@@ -162,6 +179,30 @@ def test_perturbed_column_matches_fp64(tmp_path, solver, dtype, device):
     assert ((inc[1:].double() - inc_ref).abs() <= tol).all(), (inc[1:], inc_ref)
     assert torch.equal(inc[0], torch.zeros_like(inc[0]))  # the dry row never moves
     assert (inc[1:].double().sum(0).abs() <= 64 * EPS32 * inc_ref.abs().max()).all()  # mass-neutral
+    # cells the solve leaves alone (the unsaturated lower half) come back exactly zero,
+    # the solve's own round-off included: the stored departure is kept as it is
+    assert torch.equal(inc[:, : n // 2], torch.zeros_like(inc[:, : n // 2])), inc[:, : n // 2]
+    # a vapor departure below one FP32 ulp of the reference vapor, alone in a saturated
+    # cell with no other departure anywhere, is seen by the solve: the excess condenses and
+    # the returned increment follows it (auto: between 10 % and 100 % of it, the latent heat
+    # raising the saturation; kkt may return 0 inside its dead zone below ~7e-11 kg/m3),
+    # while every other cell stays exactly zero
+    d_sub = (1.0e-9 * rows[1, n - 1]).to(dtype)
+    assert (rows[1, n - 1].to(torch.float32) + d_sub.float()) == rows[1, n - 1].to(torch.float32)
+    d_only = torch.zeros_like(d_s)
+    d_only[1, n - 1] = d_sub
+    inc_only = th.forward_increments(rows, e, d_only, torch.zeros_like(e_s))
+    assert torch.equal(inc_only[:, : n - 1], torch.zeros_like(inc_only[:, : n - 1])), inc_only
+    got, d = inc_only[1, n - 1].double(), d_sub.double()
+    if solver == "auto":
+        assert -d <= got <= -0.1 * d, (got, d)
+    else:
+        assert -d <= got <= 0.0, (got, d)
+    # a NaN departure comes back as NaN, never as a silent zero
+    d_nan = d_s.clone()
+    d_nan[1, n - 1] = float("nan")
+    inc_nan = th.forward_increments(rows, e, d_nan, e_s)
+    assert torch.isnan(inc_nan[1:, n - 1]).all() and inc_nan[0, n - 1] == 0.0, inc_nan[:, n - 1]
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
@@ -194,3 +235,21 @@ def test_unequilibrated_reference_refused_then_equilibrated(tmp_path, solver, de
         inc = th.forward_increments(eq, e, torch.zeros_like(eq, dtype=dtype),
                                     torch.zeros_like(e, dtype=dtype))
         assert torch.equal(inc, torch.zeros_like(inc)), (dtype, inc)
+    # the cache is matched by value, not by tensor identity: writing the unequilibrated
+    # rows into the accepted tensor through .data (no version bump) is seen, and refused
+    eq.data.copy_(rows)
+    with pytest.raises(RuntimeError, match="not equilibrated"):
+        th.forward_increments(eq, e, torch.zeros_like(eq), torch.zeros_like(e))
+    # the cache is keyed on the solver: a column kkt accepts (a 1e-8 relative
+    # supersaturation inside its dead zone) is refused once the module switches to the
+    # partition solve, instead of riding on the kkt cache past the refusal
+    if solver == "kkt":
+        th2 = _th(tmp_path, "kkt", device)
+        rows2, e2 = _reference(th2, device=device, deep=column == "deep")
+        eq2 = th2.equilibrate_reference(rows2, e2)
+        eq2[1, sat] *= 1.0 + 1.0e-8
+        inc = th2.forward_increments(eq2, e2, torch.zeros_like(eq2), torch.zeros_like(e2))
+        assert torch.equal(inc, torch.zeros_like(inc)), inc
+        th2.options.uv_solver("auto")
+        with pytest.raises(RuntimeError, match="not equilibrated"):
+            th2.forward_increments(eq2, e2, torch.zeros_like(eq2), torch.zeros_like(e2))
