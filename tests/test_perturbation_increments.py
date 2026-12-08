@@ -41,24 +41,27 @@ reactions:
 RGAS, MU_H2O = 8.314462618, 0.018015
 SOLVERS = ["auto", "kkt"]
 DTYPES = [torch.float32, torch.float64]
+DEVICES = ["cpu"] + (["cuda"] if torch.cuda.is_available() else [])
 
 
 def _svp(T):
     return 1.0e5 * 10.0 ** (5.11564 - 1687.537 / (T - 42.98))
 
 
-def _th(tmp_path, solver):
+def _th(tmp_path, solver, device="cpu"):
     p = tmp_path / f"h2o_{solver}.yaml"
     p.write_text(YAML + "dynamics: {equation-of-state: {uv-solver: %s}}\n" % solver)
-    return ThermoY(ThermoOptions.from_yaml(str(p)))
+    th = ThermoY(ThermoOptions.from_yaml(str(p)))
+    th.to(torch.device(device))
+    return th
 
 
-def _reference(th, n=8):
+def _reference(th, n=8, device="cpu"):
     """a column: T_h from 300 K to 279 K, dry 1.1 kg/m3, the lower half at 90 % of
     saturation without cloud, the upper half saturated with 1 g/m3 of cloud"""
-    T = torch.linspace(300.0, 279.0, n)
+    T = torch.linspace(300.0, 279.0, n, device=device)
     rho_sat = _svp(T) * MU_H2O / (RGAS * T)
-    rows = torch.zeros(3, n)
+    rows = torch.zeros(3, n, device=device)
     rows[0] = 1.1
     rows[1, : n // 2] = 0.9 * rho_sat[: n // 2]
     rows[1, n // 2:] = rho_sat[n // 2:]
@@ -108,9 +111,10 @@ def test_increments_match_fp64_difference(row):
 @pytest.mark.parametrize("solver", SOLVERS)
 @pytest.mark.parametrize("dtype", DTYPES)
 @pytest.mark.parametrize("warm", [False, True])
-def test_reference_column_returns_zero(tmp_path, solver, dtype, warm):
-    th = _th(tmp_path, solver)
-    rows, e = _reference(th)
+@pytest.mark.parametrize("device", DEVICES)
+def test_reference_column_returns_zero(tmp_path, solver, dtype, warm, device):
+    th = _th(tmp_path, solver, device)
+    rows, e = _reference(th, device=device)
     zero_rows = torch.zeros_like(rows, dtype=dtype)
     zero_e = torch.zeros_like(e, dtype=dtype)
     for call in ("first", "second"):
@@ -121,10 +125,11 @@ def test_reference_column_returns_zero(tmp_path, solver, dtype, warm):
 
 @pytest.mark.parametrize("solver", SOLVERS)
 @pytest.mark.parametrize("dtype", DTYPES)
-def test_perturbed_column_matches_fp64(tmp_path, solver, dtype):
-    th = _th(tmp_path, solver)
-    th64 = _th(tmp_path, solver)
-    rows, e = _reference(th)
+@pytest.mark.parametrize("device", DEVICES)
+def test_perturbed_column_matches_fp64(tmp_path, solver, dtype, device):
+    th = _th(tmp_path, solver, device)
+    th64 = _th(tmp_path, solver, device)
+    rows, e = _reference(th, device=device)
     # departures: warming by 400 J/m3, 2 % more vapor (the saturated half condenses),
     # and in cell 1 a vapor departure below one FP32 ulp of the reference vapor
     drho = torch.zeros_like(rows)
