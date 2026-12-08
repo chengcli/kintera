@@ -1,0 +1,196 @@
+"""The perturbation form's kintera increments (docs/derivations/perturbation-form.md, lane 3).
+
+One test per promise (CANOE-74: the kintera PR carries its own FP32-against-FP64 test of
+the increments, including increments below one FP32 ulp of the totals); the solver, dtype,
+start and call variants are parameters of those tests:
+
+  test_increments_match_fp64_difference   eval_const_cv_pressure_delta and
+      eval_const_cv_temperature_delta on FP32 perturbation inputs agree with the FP64
+      difference of totals to a few FP32 ulps of the increment, also for a row whose
+      increment is below one FP32 ulp of the total.
+  test_reference_column_returns_zero      ThermoY.forward_increments returns exactly
+      zero species increments on the reference column itself (closure (ii)), for the
+      partition (auto) and kkt solvers, FP32 and FP64 departures, cold and warm starts,
+      on the first and the second call.
+  test_perturbed_column_matches_fp64      a perturbed column gives increments within a few
+      FP32 ulps of the FP64 totals path, with the dry row exactly zero and vapor + cloud
+      mass-neutral, including a vapor departure below one FP32 ulp of the reference vapor.
+
+The FP32 difference of totals as a control (how far it misses the sub-ulp row) is review
+evidence and lives in the PR body, not here.
+"""
+import pytest
+import torch
+import kintera
+from kintera import (ThermoOptions, ThermoY, eval_const_cv_pressure_delta,
+                     eval_const_cv_temperature_delta)
+
+torch.set_default_dtype(torch.float64)
+EPS32 = torch.finfo(torch.float32).eps
+EPS64 = torch.finfo(torch.float64).eps
+
+# water vapor and its cloud over dry air; antoine in bar (NIST): p = 1e5 10^(A - B/(T+C)) Pa
+YAML = """
+reference-state: {Tref: 0., Pref: 1.e5}
+species:
+- {name: dry, composition: {N: 1.56, O: 0.42}, cv_R: 2.5}
+- {name: H2O, composition: {H: 2, O: 1}, cv_R: 3.0, u0_R: 0.}
+- {name: H2O(l), composition: {H: 2, O: 1}, cv_R: 9.0, u0_R: -5400.}
+reactions:
+- {equation: 'H2O <=> H2O(l)', type: nucleation, rate-constant: {formula: antoine, A: 5.11564, B: 1687.537, C: -42.98}}
+"""
+RGAS, MU_H2O = 8.314462618, 0.018015
+SOLVERS = ["auto", "kkt"]
+DTYPES = [torch.float32, torch.float64]
+DEVICES = ["cpu"] + (["cuda"] if torch.cuda.is_available() else [])
+
+
+def _svp(T):
+    return 1.0e5 * 10.0 ** (5.11564 - 1687.537 / (T - 42.98))
+
+
+def _th(tmp_path, solver, device="cpu"):
+    p = tmp_path / f"h2o_{solver}.yaml"
+    p.write_text(YAML + "dynamics: {equation-of-state: {uv-solver: %s}}\n" % solver)
+    th = ThermoY(ThermoOptions.from_yaml(str(p)))
+    th.to(torch.device(device))
+    return th
+
+
+def _reference(th, n=8, device="cpu", deep=False):
+    """a column: T_h from 300 K to 279 K, dry 1.1 kg/m3, the lower half at 90 % of
+    saturation without cloud, the upper half saturated with 1 g/m3 of cloud; deep:
+    32 cells from 300 K to 200 K, dry density falling from 1.1 to 0.1 kg/m3,
+    saturated with 0.1 g/m3 of cloud in every cell (the Bryan-like cold top: the
+    vapor row is a trace of 1e-5 of the cell density there)"""
+    if deep:
+        n = 32
+        T = torch.linspace(300.0, 200.0, n, device=device)
+        rows = torch.zeros(3, n, device=device)
+        rows[0] = 1.1 * torch.exp(torch.linspace(0.0, -2.4, n, device=device))
+        rows[1] = _svp(T) * MU_H2O / (RGAS * T)
+        rows[2] = 1.0e-4
+        rho = rows.sum(0)
+        V = th.compute("DY->V", (rho, rows[1:] / rho))
+        return rows, th.compute("VT->U", (V, T))
+    T = torch.linspace(300.0, 279.0, n, device=device)
+    rho_sat = _svp(T) * MU_H2O / (RGAS * T)
+    rows = torch.zeros(3, n, device=device)
+    rows[0] = 1.1
+    rows[1, : n // 2] = 0.9 * rho_sat[: n // 2]
+    rows[1, n // 2:] = rho_sat[n // 2:]
+    rows[2, n // 2:] = 1.0e-3
+    rho = rows.sum(0)
+    V = th.compute("DY->V", (rho, rows[1:] / rho))
+    return rows, th.compute("VT->U", (V, T))
+
+
+def _fp64_increments(th, rows, e, rows_ref, e_ref):
+    """the FP64 totals path: adjust the state and the reference with forward, take the
+    difference of the species rows, subtract the reference's own increment"""
+    def adjusted(r, ee):
+        rho = r.sum(0)
+        y = (r[1:] / rho).clone()
+        th.forward(rho, ee, y)
+        return y * rho
+    return (adjusted(rows, e) - rows[1:]) - (adjusted(rows_ref, e_ref) - rows_ref[1:])
+
+
+# Straka-like dry reference rows (Theta_h = p_h/(gamma-1), G_h = rho R, C_h = rho c_v) and
+# three increments: a few hundred Pa, a 0.5 % density change, and a sub-ulp row (dthermal =
+# 1e-3 J/m3 against Theta_h = 2.5e5, one FP32 ulp of which is about 0.03)
+@pytest.mark.parametrize("row", [0, 1, 2])
+def test_increments_match_fp64_difference(row):
+    th0 = torch.tensor([2.5e5, 1.6e5, 8.0e4])[row]
+    g0 = torch.tensor([287.0 * 1.16, 287.0 * 0.78, 287.0 * 0.41])[row]
+    c0 = torch.tensor([717.5 * 1.16, 717.5 * 0.78, 717.5 * 0.41])[row]
+    dth = torch.tensor([3.0e2, -1.5e2, 1.0e-3])[row]
+    dg = torch.tensor([287.0 * 0.006, -287.0 * 0.004, 0.0])[row]
+    dc = torch.tensor([717.5 * 0.006, -717.5 * 0.004, 0.0])[row]
+    f32 = lambda t: t.to(torch.float32)
+    # the FP64 difference of totals is the reference
+    dp_ref = (th0 + dth) * (g0 + dg) / (c0 + dc) - th0 * g0 / c0
+    dT_ref = (th0 + dth) / (c0 + dc) - th0 / c0
+    assert torch.allclose(eval_const_cv_pressure_delta(th0, g0, c0, dth, dg, dc), dp_ref, rtol=1e-12, atol=1e-9)
+    assert torch.allclose(eval_const_cv_temperature_delta(th0, c0, dth, dc), dT_ref, rtol=1e-12, atol=1e-12)
+    # FP32 helpers on FP32 inputs: a few ulps of the increment scale, not of the total
+    dp32 = eval_const_cv_pressure_delta(f32(th0), f32(g0), f32(c0), f32(dth), f32(dg), f32(dc))
+    dT32 = eval_const_cv_temperature_delta(f32(th0), f32(c0), f32(dth), f32(dc))
+    scale_p = max(abs(dth) * g0, th0 * abs(dg), th0 * g0 / c0 * abs(dc)) / c0
+    scale_T = max(abs(dth), th0 / c0 * abs(dc)) / c0
+    assert abs(dp32.double() - dp_ref) <= 8 * EPS32 * scale_p, (dp32, dp_ref)
+    assert abs(dT32.double() - dT_ref) <= 8 * EPS32 * scale_T, (dT32, dT_ref)
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+@pytest.mark.parametrize("dtype", DTYPES)
+@pytest.mark.parametrize("warm", [False, True])
+@pytest.mark.parametrize("device", DEVICES)
+def test_reference_column_returns_zero(tmp_path, solver, dtype, warm, device):
+    th = _th(tmp_path, solver, device)
+    rows, e = _reference(th, device=device)
+    zero_rows = torch.zeros_like(rows, dtype=dtype)
+    zero_e = torch.zeros_like(e, dtype=dtype)
+    for call in ("first", "second"):
+        inc = th.forward_increments(rows, e, zero_rows, zero_e, warm)
+        assert inc.dtype == dtype and inc.shape == rows.shape
+        assert torch.equal(inc, torch.zeros_like(inc)), (call, inc)
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+@pytest.mark.parametrize("dtype", DTYPES)
+@pytest.mark.parametrize("device", DEVICES)
+def test_perturbed_column_matches_fp64(tmp_path, solver, dtype, device):
+    th = _th(tmp_path, solver, device)
+    th64 = _th(tmp_path, solver, device)
+    rows, e = _reference(th, device=device)
+    # departures: warming by 400 J/m3, 2 % more vapor (the saturated half condenses),
+    # and in cell 1 a vapor departure below one FP32 ulp of the reference vapor
+    drho = torch.zeros_like(rows)
+    drho[0] = 1.0e-2
+    drho[1] = 0.02 * rows[1]
+    drho[1, 1] = 1.0e-9 * rows[1, 1]
+    de = torch.full_like(e, 400.0)
+    d_s, e_s = drho.to(dtype), de.to(dtype)
+    assert d_s[1, 1] != 0.0  # the sub-ulp departure is representable as a stored departure
+    assert (rows[1, 1].to(torch.float32) + d_s[1, 1].float()) == rows[1, 1].to(torch.float32)
+    inc = th.forward_increments(rows, e, d_s, e_s)
+    assert inc.dtype == dtype
+    # the departures the solver saw are the exact upcasts of the stored ones
+    inc_ref = _fp64_increments(th64, rows + d_s.double(), e + e_s.double(), rows, e)
+    tol = 4 * EPS32 * inc_ref.abs() + 64 * EPS64 * rows[1:].abs()
+    assert ((inc[1:].double() - inc_ref).abs() <= tol).all(), (inc[1:], inc_ref)
+    assert torch.equal(inc[0], torch.zeros_like(inc[0]))  # the dry row never moves
+    assert (inc[1:].double().sum(0).abs() <= 64 * EPS32 * inc_ref.abs().max()).all()  # mass-neutral
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+@pytest.mark.parametrize("device", DEVICES)
+@pytest.mark.parametrize("column", ["shallow", "deep"])
+def test_unequilibrated_reference_refused_then_equilibrated(tmp_path, solver, device, column):
+    """CANOE-79 setup rule: a reference whose own adjustment is a real change (here
+    the saturated cells supersaturated by 30 %) is refused with the reason named; the
+    same reference equilibrated once with the same solve is accepted, keeps the
+    dry row and the cell mass, re-equilibrates within the bound (the solve's
+    fixed-point noise, measured on the shallow and on the deep cold-top column),
+    and returns exact zero at rest in both dtypes"""
+    th = _th(tmp_path, solver, device)
+    rows, e = _reference(th, device=device, deep=column == "deep")
+    n = rows.shape[1]
+    sat = slice(0, n) if column == "deep" else slice(n // 2, n)
+    rows[1, sat] *= 1.3
+    with pytest.raises(RuntimeError, match="not equilibrated"):
+        th.forward_increments(rows, e, torch.zeros_like(rows), torch.zeros_like(e))
+    eq = th.equilibrate_reference(rows, e)
+    assert eq.dtype == torch.float64 and eq.shape == rows.shape
+    assert torch.equal(eq[0], rows[0])  # the dry row is never moved
+    assert ((eq.sum(0) - rows.sum(0)).abs() <= 8 * EPS64 * rows.sum(0)).all()  # cell mass kept
+    assert (eq[1, sat] < rows[1, sat]).all()  # the excess vapor condensed
+    # the solve's own fixed-point noise on the equilibrated column stays under the bound
+    noise = ((th.equilibrate_reference(eq, e) - eq).abs() / eq.sum(0)).max().item()
+    print(f"\nre-equilibration noise {column} {solver} {device}: {noise:.3e} of rho (bound {kintera.reference_increment_bound:.3e})")
+    assert noise <= kintera.reference_increment_bound, noise
+    for dtype in DTYPES:
+        inc = th.forward_increments(eq, e, torch.zeros_like(eq, dtype=dtype),
+                                    torch.zeros_like(e, dtype=dtype))
+        assert torch.equal(inc, torch.zeros_like(inc)), (dtype, inc)
