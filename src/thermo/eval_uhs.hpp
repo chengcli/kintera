@@ -51,4 +51,15 @@ inline torch::Tensor eval_const_cv_pressure_delta(torch::Tensor const& thermal0,
   return (dthermal * (gas0 + dgas) + thermal0 * dgas - p0 * dcv) / (cv0 + dcv);
 }
 
+//! Temperature change of a constant-cv ideal mixture without subtracting
+//! totals: T = thermal / cv, so T - T0 = (dthermal - T0 dcv) / (cv0 + dcv) with
+//! T0 = thermal0 / cv0. Same conventions as eval_const_cv_pressure_delta; every
+//! term is a reference quantity times an increment, so the rounding is relative
+//! to the increment (the perturbation form, docs/derivations/perturbation-form.md).
+inline torch::Tensor eval_const_cv_temperature_delta(
+    torch::Tensor const& thermal0, torch::Tensor const& cv0,
+    torch::Tensor const& dthermal, torch::Tensor const& dcv) {
+  return (dthermal - thermal0 / cv0 * dcv) / (cv0 + dcv);
+}
+
 }  // namespace kintera

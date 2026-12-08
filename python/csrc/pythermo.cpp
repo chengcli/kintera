@@ -3,6 +3,7 @@
 #include <torch/extension.h>
 
 // kintera
+#include <kintera/thermo/eval_uhs.hpp>
 #include <kintera/thermo/relative_humidity.hpp>
 #include <kintera/thermo/thermo.hpp>
 #include <kintera/thermo/thermo_formatter.hpp>
@@ -52,6 +53,13 @@ void bind_thermo(py::module& m) {
       .ADD_OPTION(double, TO, ftol)
       .ADD_OPTION(std::string, TO, uv_solver);
 
+  m.def("eval_const_cv_pressure_delta", &kintera::eval_const_cv_pressure_delta,
+        arg("thermal0"), arg("gas0"), arg("cv0"), arg("dthermal"), arg("dgas"),
+        arg("dcv"));
+  m.def("eval_const_cv_temperature_delta",
+        &kintera::eval_const_cv_temperature_delta, arg("thermal0"), arg("cv0"),
+        arg("dthermal"), arg("dcv"));
+
   py::enum_<kintera::SolveMode>(m, "SolveMode")
       .value("automatic", kintera::SolveMode::automatic)
       .value("eager_exit", kintera::SolveMode::eager_exit)
@@ -61,6 +69,9 @@ void bind_thermo(py::module& m) {
                      arg("intEng"), arg("yfrac"), arg("warm_start") = false,
                      arg("diag") = py::none())
       .def("compute", &Y::compute, arg("ab"), arg("args"))
+      .def("forward_increments", &Y::forward_increments, arg("rho_ref"),
+           arg("e_ref"), arg("drho"), arg("de"), arg("warm_start") = false)
+      .def("reset_reference_increment", &Y::reset_reference_increment)
       .def("take_saturation_adjustment_failures",
            &Y::take_saturation_adjustment_failures)
       .def("failures", &Y::failures)

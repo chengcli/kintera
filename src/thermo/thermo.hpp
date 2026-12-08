@@ -287,9 +287,32 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
                         torch::Tensor const& yfrac, bool warm_start = false,
                         torch::optional<torch::Tensor> diag = torch::nullopt);
 
+  //! \brief the saturation adjustment of the perturbation form (lane 3 of
+  //! docs/derivations/perturbation-form.md): the stored rows are departures
+  //! from a static reference column. rho_ref (1 + ny, ...) holds the reference
+  //! densities of dry air and each species and e_ref (...) the reference
+  //! internal energy [J/m^3], both float64; drho (1 + ny, ...) and de (...) are
+  //! the stored departures in the working dtype (de without kinetic energy).
+  //! Totals are formed in float64 from the exact upcast of the departures and
+  //! the solve runs in float64; the result (1 + ny, ...) in the working dtype
+  //! is the species increment of the adjustment minus the reference column's
+  //! own increment, cached at the first call for this reference (closure (ii)):
+  //! a column at rest returns exactly zero. The dry row is always zero and the
+  //! internal energy is unchanged by construction.
+  torch::Tensor forward_increments(torch::Tensor const& rho_ref,
+                                   torch::Tensor const& e_ref,
+                                   torch::Tensor const& drho,
+                                   torch::Tensor const& de,
+                                   bool warm_start = false);
+  //! drop the cached reference increment (a new reference column)
+  void reset_reference_increment() { ref_increment_ = torch::Tensor(); }
+
  private:
   ThermoTablesPtr tables_;  // of the last prepare(); reset() drops it
   torch::Tensor failures_;
+  //! forward_increments: the reference column's own species increment
+  //! (ny, ...) float64, and the reference it was made from
+  torch::Tensor ref_increment_, ref_rho_, ref_e_;
   torch::Tensor const& _counter(torch::Device device);  // made if missing
   //! the last warm start, or a cold one (in place when the buffers fit)
   void _active_set(torch::Device device, torch::IntArrayRef shape, bool cold);
