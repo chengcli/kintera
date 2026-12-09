@@ -334,7 +334,8 @@ int64_t ThermoYImpl::take_saturation_adjustment_failures() {
 }
 
 // the version counter of a tensor for the capture-time identity match; an
-// inference tensor carries none (and cannot be written in place), so 0
+// inference tensor carries none (it can still be written in place under
+// inference mode), so 0: such a reference is refused inside capture above
 static uint32_t version_of(torch::Tensor const& t) {
   return t.is_inference()
              ? 0u
