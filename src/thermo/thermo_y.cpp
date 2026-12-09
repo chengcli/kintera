@@ -401,6 +401,13 @@ torch::Tensor ThermoYImpl::forward_increments(torch::Tensor const& rho_ref,
   };
   bool same;
   if (capture_active(rho_ref.device())) {
+    // an inference tensor carries no version counter, so an in-place write
+    // under inference mode since the registration would go unseen: refused
+    TORCH_CHECK(!rho_ref.is_inference() && !e_ref.is_inference(),
+                "forward_increments: inside CUDA graph capture the reference "
+                "cannot be an inference tensor (it carries no version counter, "
+                "so an in-place write since the setup call would go unseen): "
+                "pass the reference as ordinary tensors");
     bool identity = keyed && ref_rho_src_.defined() &&
                     ref_rho_src_.data_ptr() == rho_ref.data_ptr() &&
                     ref_e_src_.data_ptr() == e_ref.data_ptr() &&
