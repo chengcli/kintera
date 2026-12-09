@@ -310,8 +310,9 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   //! internal energy is unchanged by construction. CUDA graph capture: the
   //! first call for a reference (the one that fills the cache and runs the
   //! setup refusal, which reads back to the host) is made outside capture,
-  //! at setup; inside capture the reference is matched by storage identity,
-  //! so the caller passes the same rho_ref and e_ref tensors on every later
+  //! at setup; inside capture the reference is matched by storage identity
+  //! against the tensors of the most recent call outside capture, so the
+  //! caller passes those same rho_ref and e_ref tensors on every captured
   //! call, and any other reference or a settings change is refused there.
   torch::Tensor forward_increments(torch::Tensor const& rho_ref,
                                    torch::Tensor const& e_ref,
@@ -351,7 +352,7 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   //! writes through .data or .numpy(), which do not bump the version, and
   //! inference tensors carry no version at all. Inside capture, where
   //! torch::equal cannot run, it is matched by the data pointers and strides
-  //! of the tensors the setup call was made with
+  //! of the tensors of the most recent call outside capture
   torch::Tensor ref_increment_, ref_rho_, ref_e_;
   void const* ref_rho_ptr_ = nullptr;
   void const* ref_e_ptr_ = nullptr;
