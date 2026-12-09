@@ -29,7 +29,9 @@ start and call variants are parameters of those tests:
       must not read back to the host); inside capture a cloned reference (same values,
       other storage) is refused with the reason named, outside capture it is still
       matched by value, and that eager hit re-registers the clone so a capture on it
-      then succeeds (the most recent call outside capture decides).
+      then succeeds (the most recent call outside capture decides); an in-place write
+      into the registered tensors (version counter) and a fresh tensor are refused
+      inside capture, and an eager call after restoring the values re-registers.
 
 The FP32 difference of totals as a control (how far it misses the sub-ulp row) is review
 evidence and lives in the PR body, not here.
@@ -213,6 +215,52 @@ def test_reference_cache_hit_inside_cuda_graph_capture(tmp_path, solver, dtype):
     graph3.replay()
     torch.cuda.synchronize()
     assert torch.equal(inc_c, zeros), ("captured on the re-registered clone", inc_c)
+    # an in-place write into the registered tensors after the eager call (the version
+    # counter moves): a capture on them is refused, not served from the stale cache
+    rows_c.mul_(1.3)
+    message = None
+    with torch.cuda.stream(side):
+        graph4 = torch.cuda.CUDAGraph()
+        graph4.capture_begin()
+        try:
+            th.forward_increments(rows_c, e_c, zero_rows, zero_e)
+        except RuntimeError as err:
+            message = str(err)
+        finally:
+            try:
+                graph4.capture_end()
+            except RuntimeError:
+                pass
+    torch.cuda.synchronize()
+    assert message is not None and "written in place" in message, message
+    # a fresh unequilibrated tensor cannot take the registered storage's address
+    # while the registration holds a reference to it: refused inside capture too
+    fresh = rows * 1.3
+    message = None
+    with torch.cuda.stream(side):
+        graph5 = torch.cuda.CUDAGraph()
+        graph5.capture_begin()
+        try:
+            th.forward_increments(fresh, e_c, zero_rows, zero_e)
+        except RuntimeError as err:
+            message = str(err)
+        finally:
+            try:
+                graph5.capture_end()
+            except RuntimeError:
+                pass
+    torch.cuda.synchronize()
+    assert message is not None and "outside capture" in message, message
+    # restoring the values in place and one eager call re-registers the tensors
+    rows_c.copy_(rows)
+    assert torch.equal(th.forward_increments(rows_c, e_c, zero_rows, zero_e), zeros)
+    graph6 = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(graph6, stream=side):
+        inc_r = th.forward_increments(rows_c, e_c, zero_rows, zero_e)
+    inc_r.fill_(1.0)
+    graph6.replay()
+    torch.cuda.synchronize()
+    assert torch.equal(inc_r, zeros), ("captured after the in-place restore", inc_r)
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
