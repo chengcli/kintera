@@ -311,9 +311,12 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   //! first call for a reference (the one that fills the cache and runs the
   //! setup refusal, which reads back to the host) is made outside capture,
   //! at setup; inside capture the reference is matched by storage identity
-  //! against the tensors of the most recent call outside capture, so the
-  //! caller passes those same rho_ref and e_ref tensors on every captured
-  //! call, and any other reference or a settings change is refused there.
+  //! (data pointer, strides, version counter) against the tensors of the most
+  //! recent call outside capture, so the caller passes those same rho_ref
+  //! and e_ref tensors, unmodified, on every captured call; any other
+  //! reference, an in-place write since that call, or a settings change is
+  //! refused there (writes through .data or .numpy() carry no version and
+  //! are the caller's responsibility, as they are outside capture).
   torch::Tensor forward_increments(torch::Tensor const& rho_ref,
                                    torch::Tensor const& e_ref,
                                    torch::Tensor const& drho,
@@ -351,12 +354,13 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   //! capture: an identity shortcut on storage and version counter would miss
   //! writes through .data or .numpy(), which do not bump the version, and
   //! inference tensors carry no version at all. Inside capture, where
-  //! torch::equal cannot run, it is matched by the data pointers and strides
-  //! of the tensors of the most recent call outside capture
+  //! torch::equal cannot run, it is matched by the data pointers, strides and
+  //! version counters of the tensors of the most recent call outside capture;
+  //! those tensors are kept (ref_rho_src_, ref_e_src_) so that their storage
+  //! is not freed and reused by another tensor while registered
   torch::Tensor ref_increment_, ref_rho_, ref_e_;
-  void const* ref_rho_ptr_ = nullptr;
-  void const* ref_e_ptr_ = nullptr;
-  std::vector<int64_t> ref_rho_strides_, ref_e_strides_;
+  torch::Tensor ref_rho_src_, ref_e_src_;
+  uint32_t ref_rho_version_ = 0, ref_e_version_ = 0;
   SolveMode ref_solve_mode_ = SolveMode::automatic;
   uint64_t ref_options_digest_ = 0;
   torch::Tensor const& _counter(torch::Device device);  // made if missing
