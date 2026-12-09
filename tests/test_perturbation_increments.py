@@ -31,7 +31,9 @@ start and call variants are parameters of those tests:
       matched by value, and that eager hit re-registers the clone so a capture on it
       then succeeds (the most recent call outside capture decides); an in-place write
       into the registered tensors (version counter) and a fresh tensor are refused
-      inside capture, and an eager call after restoring the values re-registers.
+      inside capture, and an eager call after restoring the values re-registers; an
+      inference-mode reference is refused inside capture; reset_reference_increment
+      releases the registration.
 
 The FP32 difference of totals as a control (how far it misses the sub-ulp row) is review
 evidence and lives in the PR body, not here.
@@ -261,6 +263,30 @@ def test_reference_cache_hit_inside_cuda_graph_capture(tmp_path, solver, dtype):
     graph6.replay()
     torch.cuda.synchronize()
     assert torch.equal(inc_r, zeros), ("captured after the in-place restore", inc_r)
+    # an inference-mode reference carries no version counter: matched by value outside
+    # capture as before, refused inside capture (a write under inference mode after the
+    # registration would go unseen)
+    with torch.inference_mode():
+        rows_i, e_i = rows.clone(), e.clone()
+    assert torch.equal(th.forward_increments(rows_i, e_i, zero_rows, zero_e), zeros)
+    message = None
+    with torch.cuda.stream(side):
+        graph7 = torch.cuda.CUDAGraph()
+        graph7.capture_begin()
+        try:
+            th.forward_increments(rows_i, e_i, zero_rows, zero_e)
+        except RuntimeError as err:
+            message = str(err)
+        finally:
+            try:
+                graph7.capture_end()
+            except RuntimeError:
+                pass
+    torch.cuda.synchronize()
+    assert message is not None and "inference tensor" in message, message
+    # reset drops the cache and the registered tensors: the next call re-evaluates
+    th.reset_reference_increment()
+    assert torch.equal(th.forward_increments(rows, e, zero_rows, zero_e), zeros)
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
