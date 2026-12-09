@@ -394,8 +394,8 @@ torch::Tensor ThermoYImpl::forward_increments(torch::Tensor const& rho_ref,
                 "those tensors on every later call");
     same = true;
   } else {
-    same = keyed && torch::equal(ref_rho_, rho_ref) &&
-           torch::equal(ref_e_, e_ref);
+    same =
+        keyed && torch::equal(ref_rho_, rho_ref) && torch::equal(ref_e_, e_ref);
   }
   if (!same) {
     auto inc = adjust(rho_ref, e_ref, /*warm=*/false);
