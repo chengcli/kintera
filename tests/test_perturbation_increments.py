@@ -23,6 +23,12 @@ start and call variants are parameters of those tests:
       exactly zero at rest in both dtypes, on a shallow and on a deep cold-top column; the
       cached reference is matched by value, so rows rewritten through .data are refused,
       and keyed on the solver, so a kkt-accepted column is refused after a switch to auto.
+  test_reference_cache_hit_inside_cuda_graph_capture   after the setup call outside
+      capture, a second forward_increments call on the same reference tensors is captured
+      in a CUDA graph and replayed, returning exact zero (kintera#169: the cache-hit test
+      must not read back to the host); inside capture a cloned reference (same values,
+      other storage) is refused with the reason named, and outside capture it is still
+      matched by value.
 
 The FP32 difference of totals as a control (how far it misses the sub-ulp row) is review
 evidence and lives in the PR body, not here.
@@ -152,6 +158,52 @@ def test_reference_column_returns_zero(tmp_path, solver, dtype, warm, device):
         rows_i, e_i = rows.clone(), e.clone()
     inc = th.forward_increments(rows_i, e_i, zero_rows, zero_e, warm)
     assert torch.equal(inc, torch.zeros_like(inc)), ("inference-mode reference", inc)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA graph capture needs a GPU")
+@pytest.mark.parametrize("solver", SOLVERS)
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_reference_cache_hit_inside_cuda_graph_capture(tmp_path, solver, dtype):
+    th = _th(tmp_path, solver, "cuda")
+    rows, e = _reference(th, device="cuda")
+    zero_rows = torch.zeros_like(rows, dtype=dtype)
+    zero_e = torch.zeros_like(e, dtype=dtype)
+    zeros = torch.zeros_like(rows, dtype=dtype)
+    # the setup call, outside capture: fills the cache and runs the bound check
+    assert torch.equal(th.forward_increments(rows, e, zero_rows, zero_e), zeros)
+    side = torch.cuda.Stream()
+    side.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(side):  # warm-up on the capture stream, as a captured segment does
+        for _ in range(2):
+            th.forward_increments(rows, e, zero_rows, zero_e)
+    torch.cuda.current_stream().wait_stream(side)
+    torch.cuda.synchronize()
+    graph = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(graph, stream=side):
+        inc = th.forward_increments(rows, e, zero_rows, zero_e)
+    inc.fill_(1.0)  # the replay rewrites the captured output
+    graph.replay()
+    torch.cuda.synchronize()
+    assert torch.equal(inc, zeros), ("captured and replayed", inc)
+    # a cloned reference inside capture: same values, other storage, refused with the reason
+    rows_c, e_c = rows.clone(), e.clone()
+    graph2 = torch.cuda.CUDAGraph()
+    message = None
+    with torch.cuda.stream(side):
+        graph2.capture_begin()
+        try:
+            th.forward_increments(rows_c, e_c, zero_rows, zero_e)
+        except RuntimeError as err:
+            message = str(err)
+        finally:
+            try:
+                graph2.capture_end()
+            except RuntimeError:
+                pass  # the capture is invalidated by the refusal
+    torch.cuda.synchronize()
+    assert message is not None and "outside capture" in message, message
+    # outside capture the clone is matched by value, as before
+    assert torch.equal(th.forward_increments(rows_c, e_c, zero_rows, zero_e), zeros)
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
