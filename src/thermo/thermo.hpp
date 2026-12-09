@@ -4,6 +4,7 @@
 #include <initializer_list>
 #include <iomanip>
 #include <limits>
+#include <vector>
 
 // torch
 #include <ATen/native/DispatchStub.h>
@@ -306,7 +307,12 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   //! stays mass-neutral; a genuine increment that small is deferred to a
   //! later step, not lost, and a NaN increment passes through unflushed. A
   //! column at rest returns exactly zero. The dry row is always zero and the
-  //! internal energy is unchanged by construction.
+  //! internal energy is unchanged by construction. CUDA graph capture: the
+  //! first call for a reference (the one that fills the cache and runs the
+  //! setup refusal, which reads back to the host) is made outside capture,
+  //! at setup; inside capture the reference is matched by storage identity,
+  //! so the caller passes the same rho_ref and e_ref tensors on every later
+  //! call, and any other reference or a settings change is refused there.
   torch::Tensor forward_increments(torch::Tensor const& rho_ref,
                                    torch::Tensor const& e_ref,
                                    torch::Tensor const& drho,
@@ -340,11 +346,16 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   //! forward_increments: the reference column's own species increment
   //! (ny, ...) float64, the reference it was made from, and the solve mode and
   //! the digest of the species thermo and solver options it was made with. The
-  //! reference is matched by value (torch::equal): an identity shortcut on
-  //! storage and version counter would miss writes through .data or .numpy(),
-  //! which do not bump the version, and inference tensors carry no version at
-  //! all
+  //! reference is matched by value (torch::equal) outside CUDA graph
+  //! capture: an identity shortcut on storage and version counter would miss
+  //! writes through .data or .numpy(), which do not bump the version, and
+  //! inference tensors carry no version at all. Inside capture, where
+  //! torch::equal cannot run, it is matched by the data pointers and strides
+  //! of the tensors the setup call was made with
   torch::Tensor ref_increment_, ref_rho_, ref_e_;
+  void const* ref_rho_ptr_ = nullptr;
+  void const* ref_e_ptr_ = nullptr;
+  std::vector<int64_t> ref_rho_strides_, ref_e_strides_;
   SolveMode ref_solve_mode_ = SolveMode::automatic;
   uint64_t ref_options_digest_ = 0;
   torch::Tensor const& _counter(torch::Device device);  // made if missing
