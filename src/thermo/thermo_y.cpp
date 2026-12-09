@@ -364,7 +364,7 @@ torch::Tensor ThermoYImpl::forward_increments(torch::Tensor const& rho_ref,
   // on inference tensors (no version). Inside capture torch::equal cannot run
   // (its host read-back invalidates the capture, kintera#169), so there the
   // reference is matched by storage identity: the same tensors (data pointer,
-  // sizes, strides, device) as the setup call that filled the cache. Any
+  // sizes, strides, device) as the most recent call outside capture. Any
   // other reference, or a solve-mode or settings change, is refused inside
   // capture rather than solved, because the miss path reads the bound check
   // back to the host.
@@ -389,13 +389,23 @@ torch::Tensor ThermoYImpl::forward_increments(torch::Tensor const& rho_ref,
                 "forward_increments: inside CUDA graph capture the reference "
                 "is matched by storage, and this reference (or the current "
                 "solve mode and solver options) was not evaluated before the "
-                "capture: call forward_increments once on the same rho_ref "
-                "and e_ref tensors outside capture (the setup call) and pass "
-                "those tensors on every later call");
+                "capture: call forward_increments on these same rho_ref and "
+                "e_ref tensors outside capture first (the setup call, or any "
+                "later eager call) and pass them on every captured call");
     same = true;
   } else {
     same =
         keyed && torch::equal(ref_rho_, rho_ref) && torch::equal(ref_e_, e_ref);
+    if (same) {
+      // an eager hit by value re-registers these tensors as the ones a later
+      // capture is matched against: the most recent call outside capture
+      // decides, so a caller that evaluated the reference on one storage and
+      // then switched to an equal-valued one is not refused (kintera#170)
+      ref_rho_ptr_ = rho_ref.data_ptr();
+      ref_e_ptr_ = e_ref.data_ptr();
+      ref_rho_strides_ = rho_ref.strides().vec();
+      ref_e_strides_ = e_ref.strides().vec();
+    }
   }
   if (!same) {
     auto inc = adjust(rho_ref, e_ref, /*warm=*/false);

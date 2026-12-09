@@ -27,8 +27,9 @@ start and call variants are parameters of those tests:
       capture, a second forward_increments call on the same reference tensors is captured
       in a CUDA graph and replayed, returning exact zero (kintera#169: the cache-hit test
       must not read back to the host); inside capture a cloned reference (same values,
-      other storage) is refused with the reason named, and outside capture it is still
-      matched by value.
+      other storage) is refused with the reason named, outside capture it is still
+      matched by value, and that eager hit re-registers the clone so a capture on it
+      then succeeds (the most recent call outside capture decides).
 
 The FP32 difference of totals as a control (how far it misses the sub-ulp row) is review
 evidence and lives in the PR body, not here.
@@ -202,8 +203,16 @@ def test_reference_cache_hit_inside_cuda_graph_capture(tmp_path, solver, dtype):
                 pass  # the capture is invalidated by the refusal
     torch.cuda.synchronize()
     assert message is not None and "outside capture" in message, message
-    # outside capture the clone is matched by value, as before
+    # outside capture the clone is matched by value, as before, and that eager hit
+    # re-registers the clone's storage: a capture on the clone now succeeds
     assert torch.equal(th.forward_increments(rows_c, e_c, zero_rows, zero_e), zeros)
+    graph3 = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(graph3, stream=side):
+        inc_c = th.forward_increments(rows_c, e_c, zero_rows, zero_e)
+    inc_c.fill_(1.0)
+    graph3.replay()
+    torch.cuda.synchronize()
+    assert torch.equal(inc_c, zeros), ("captured on the re-registered clone", inc_c)
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
