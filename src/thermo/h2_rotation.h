@@ -74,7 +74,7 @@ DISPATCH_MACRO inline double h2_rot_equilibrium_s(double T, double) {
 // frozen: para fraction held at f = f_eq(T), each spin ensemble equilibrated,
 // no ortho-para conversion heat. A heat-capacity-only mode: e, s and every
 // path built on them (VU->T, UV, adiabat) refuse it (eval_uhs.cpp); the e and
-// s kernels below exist only to fill the tables and are never evaluated.
+// s kernels below only fill the tables, and their values are never returned.
 DISPATCH_MACRO inline double h2_rot_frozen(double T, double) {
   return h2_rot_eval(T, 0, 0, h2_para_eq(T));
 }
