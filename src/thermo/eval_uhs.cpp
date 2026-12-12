@@ -105,6 +105,14 @@ inline H2Thermo eval_h2cp(torch::Tensor temp, SpeciesThermo const& op,
 
 inline bool h2_on(SpeciesThermo const& op) { return op->use_h2_cp(); }
 
+// e and s of H2 (VT->U, VU->T, UV, entropy, adiabat): frozen has none
+inline bool h2_es_on(SpeciesThermo const& op) {
+  TORCH_CHECK(!h2_on(op) || op->h2_cp_mode() != "frozen",
+              "h2-cp-mode frozen is a heat-capacity-only mode; energy/entropy/"
+              "inversion/adiabat are not defined");
+  return h2_on(op);
+}
+
 // gas entropy T part: cp ln T, or cp ln T0 + s(T) - s(T0) under the flags
 inline torch::Tensor gas_entropy_T_R(torch::Tensor temp,
                                      torch::Tensor const& cp_gas_R,
@@ -116,7 +124,7 @@ inline torch::Tensor gas_entropy_T_R(torch::Tensor temp,
     result =
         torch::where(n9.mask, cp_gas_R * std::log(kNasa9Tref) + n9.s_R, result);
   }
-  if (h2_on(op)) {
+  if (h2_es_on(op)) {
     auto h2 = eval_h2cp(temp, op, ngas);
     result =
         torch::where(h2.mask, cp_gas_R * std::log(kNasa9Tref) + h2.s_R, result);
@@ -263,7 +271,7 @@ torch::Tensor eval_intEng_R(torch::Tensor temp, torch::Tensor conc,
     auto intEng_nasa = uref_R + kNasa9Tref * cref_R + n9.e_R;
     result = torch::where(n9.mask, intEng_nasa, result);
   }
-  if (h2_on(op)) {
+  if (h2_es_on(op)) {
     auto h2 = eval_h2cp(temp, op, conc.size(-1));
     auto intEng_h2 = uref_R + kNasa9Tref * cref_R + h2.e_R;
     result = torch::where(h2.mask, intEng_h2, result);

@@ -116,7 +116,8 @@ struct SpeciesThermoImpl {
   ADD_ARG(bool, use_h2_cp) = false;
   //! H2 ortho-para mode: "equilibrium" (ortho<->para equilibrates -> conversion
   //! peak; default), "normal" (fixed 1:3 para:ortho, no peak) or "frozen"
-  //! (para fraction at f_eq(T), no conversion heat).
+  //! (para fraction at f_eq(T), no conversion heat; cp only: energy, entropy,
+  //! VU->T, UV and adiabat refuse it).
   ADD_ARG(std::string, h2_cp_mode) = "equilibrium";
 };
 using SpeciesThermo = std::shared_ptr<SpeciesThermoImpl>;

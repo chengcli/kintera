@@ -72,9 +72,9 @@ DISPATCH_MACRO inline double h2_rot_equilibrium_s(double T, double) {
 }
 
 // frozen: para fraction held at f = f_eq(T), each spin ensemble equilibrated,
-// no ortho-para conversion heat. e and s are those of the fixed-f mix (f at
-// both T and kNasa9Tref, no mixing entropy) and cv = de/dT at fixed f, so e is
-// not the integral of cv along T, nor is T ds/dT = cp along T.
+// no ortho-para conversion heat. A heat-capacity-only mode: e, s and every
+// path built on them (VU->T, UV, adiabat) refuse it (eval_uhs.cpp); the e and
+// s kernels below exist only to fill the tables and are never evaluated.
 DISPATCH_MACRO inline double h2_rot_frozen(double T, double) {
   return h2_rot_eval(T, 0, 0, h2_para_eq(T));
 }
@@ -84,5 +84,10 @@ DISPATCH_MACRO inline double h2_rot_frozen_ddT(double T, double) {
 DISPATCH_MACRO inline double h2_rot_frozen_s(double T, double) {
   return h2_rot_eval(T, 0, 2, h2_para_eq(T));
 }
+
+// cp/R of the pure para (even J) and ortho (odd J) ensembles:
+// frozen cp = f_eq(T) cp_para + (1 - f_eq(T)) cp_ortho
+inline double h2_cp_para(double T) { return 1. + h2_rot_eval(T, 0, 1, 1.); }
+inline double h2_cp_ortho(double T) { return 1. + h2_rot_eval(T, 0, 1, 0.); }
 
 }  // namespace kintera
