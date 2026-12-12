@@ -34,7 +34,10 @@
   X(h2_rot_normal_s)          \
   X(h2_rot_equilibrium)       \
   X(h2_rot_equilibrium_ddT)   \
-  X(h2_rot_equilibrium_s)
+  X(h2_rot_equilibrium_s)     \
+  X(h2_rot_frozen)            \
+  X(h2_rot_frozen_ddT)        \
+  X(h2_rot_frozen_s)
 
 #define KINTERA_FUNC3_LIST(X)
 

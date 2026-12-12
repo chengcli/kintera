@@ -115,7 +115,8 @@ struct SpeciesThermoImpl {
   //! NASA-9 for the H2 species; gas entropy follows it. Default false.
   ADD_ARG(bool, use_h2_cp) = false;
   //! H2 ortho-para mode: "equilibrium" (ortho<->para equilibrates -> conversion
-  //! peak; default) or "normal" (fixed 1:3 para:ortho, no peak).
+  //! peak; default), "normal" (fixed 1:3 para:ortho, no peak) or "frozen"
+  //! (para fraction at f_eq(T), no conversion heat).
   ADD_ARG(std::string, h2_cp_mode) = "equilibrium";
 };
 using SpeciesThermo = std::shared_ptr<SpeciesThermoImpl>;
