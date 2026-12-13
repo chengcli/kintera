@@ -25,6 +25,9 @@ def h2_cp_para(temp: torch.Tensor) -> torch.Tensor:
 def h2_cp_ortho(temp: torch.Tensor) -> torch.Tensor:
     """cp/R of pure ortho-H2 (odd J); frozen cp = f_eq cp_para + (1 - f_eq) cp_ortho."""
     ...
+def h2_para_eq(temp: torch.Tensor) -> torch.Tensor:
+    """Equilibrium para-H2 fraction f_eq(T) = z_p / (z_p + 3 z_o)."""
+    ...
 
 class SpeciesThermo:
     """

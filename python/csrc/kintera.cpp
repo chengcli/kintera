@@ -53,6 +53,7 @@ PYBIND11_MODULE(kintera, m) {
   };
   m.def("h2_cp_para", h2cp(kintera::h2_cp_para), py::arg("temp"));
   m.def("h2_cp_ortho", h2cp(kintera::h2_cp_ortho), py::arg("temp"));
+  m.def("h2_para_eq", h2cp(kintera::h2_para_eq), py::arg("temp"));
 
   auto pySpeciesThermo =
       py::class_<kintera::SpeciesThermoImpl, kintera::SpeciesThermo>(

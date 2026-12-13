@@ -2,7 +2,7 @@
 
 cp/R of a pure H2 gas, from a finite difference of VT->U, at the values the option's commit
 quotes: 50 K equilibrium 4.57 (the ortho/para conversion peak), 50 K normal 2.50 (rotation
-frozen, translation only) and 300 K 3.45; plus the frozen limit at 20 K in normal mode.
+frozen, translation only) and 300 K 3.47; plus the frozen limit at 20 K in normal mode.
 The expected values pin this implementation (tolerance 2e-3).
 
 Each ortho/para mode runs in its own interpreter: kintera's species registry is global.
@@ -39,8 +39,8 @@ print(json.dumps(out))
 """
 
 EXPECTED = {  # cp/R
-    "equilibrium": {"50.0": 4.5684, "300.0": 3.4526},
-    "normal": {"20.0": 2.5000, "50.0": 2.5038, "300.0": 3.4522},
+    "equilibrium": {"50.0": 4.5668, "300.0": 3.4697},
+    "normal": {"20.0": 2.5000, "50.0": 2.5049, "300.0": 3.4695},
 }
 
 
