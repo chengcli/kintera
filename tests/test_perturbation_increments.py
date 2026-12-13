@@ -141,6 +141,50 @@ def test_increments_match_fp64_difference(row):
     assert abs(dT32.double() - dT_ref) <= 8 * EPS32 * scale_T, (dT32, dT_ref)
 
 
+def test_species_form_has_no_cancelling_products():
+    """CANOE-137: the per-species overload forms the composition share of the pressure
+    increment as thermal0/cv0 sum_s drho_s sum_t rho0_t (g_s c_t - g_t c_s): exactly zero
+    for one species (the summed form's thermal0 dgas - p0 dcv cancels two totals-scale
+    products instead, CANOE-134), and at relative round-off for a dry-air + vapor mixture"""
+    f32 = lambda t: t.to(torch.float32)
+    # one species, Straka-like: the sub-ulp row (dthermal 1e-3 against thermal0 2.5e5)
+    g, c = torch.tensor([287.0]), torch.tensor([717.5])
+    rho0 = torch.full((1, 4), 1.16)
+    drho = torch.tensor([[0.05, -0.03, 0.001, 0.0]])
+    thermal0 = torch.full((4,), 2.5e5)
+    dthermal = torch.tensor([3.0e2, -1.5e2, 1.0e-3, 0.0])
+    gas0, cv0 = (rho0 * g.view(1, 1)).sum(0), (rho0 * c.view(1, 1)).sum(0)
+    dgas, dcv = (drho * g.view(1, 1)).sum(0), (drho * c.view(1, 1)).sum(0)
+    # the FP64 difference of totals from the FP64 species inputs (FP32 sums are not exactly
+    # consistent, gas0/cv0 != g/c, and would carry a composition term of their own)
+    expected = (thermal0 + dthermal) * (gas0 + dgas) / (cv0 + dcv) - thermal0 * gas0 / cv0
+    # the FP32 sums as the function forms them from the FP32 species inputs
+    gas0_32, cv0_32 = (f32(rho0) * f32(g).view(1, 1)).sum(0), (f32(rho0) * f32(c).view(1, 1)).sum(0)
+    dgas_32, dcv_32 = (f32(drho) * f32(g).view(1, 1)).sum(0), (f32(drho) * f32(c).view(1, 1)).sum(0)
+    dp32 = eval_const_cv_pressure_delta(f32(thermal0), cv0_32, f32(dthermal), f32(drho), f32(rho0), f32(g), f32(c))
+    six32 = eval_const_cv_pressure_delta(f32(thermal0), gas0_32, cv0_32, f32(dthermal), dgas_32, dcv_32)
+    assert dp32.dtype == torch.float32
+    assert torch.equal(dp32, f32(dthermal) * (gas0_32 + dgas_32) / (cv0_32 + dcv_32))
+    bound = 8 * EPS32 * expected.abs()
+    assert ((dp32.double() - expected).abs() <= bound).all(), (dp32, expected)
+    assert (six32.double() - expected).abs()[2] > bound[2], (six32, expected)
+    # dry air + water vapor: a real composition term, at relative round-off
+    g, c = torch.tensor([287.0, 461.5]), torch.tensor([717.5, 1384.5])
+    rho0 = torch.tensor([[1.1, 1.1, 1.1], [0.01, 0.01, 0.01]])
+    drho = torch.tensor([[0.05, -0.03, 0.001], [0.001, -0.0005, 0.0002]])
+    thermal0 = torch.full((3,), 2.5e5)
+    dthermal = torch.tensor([3.0e2, -1.5e2, 1.0e-3])
+    gas0, cv0 = (rho0 * g.view(2, 1)).sum(0), (rho0 * c.view(2, 1)).sum(0)
+    dgas, dcv = (drho * g.view(2, 1)).sum(0), (drho * c.view(2, 1)).sum(0)
+    expected = (thermal0 + dthermal) * (gas0 + dgas) / (cv0 + dcv) - thermal0 * gas0 / cv0
+    assert torch.allclose(eval_const_cv_pressure_delta(thermal0, cv0, dthermal, drho, rho0, g, c), expected, rtol=1e-11, atol=1e-9)
+    dp32 = eval_const_cv_pressure_delta(f32(thermal0), f32(cv0), f32(dthermal), f32(drho), f32(rho0), f32(g), f32(c))
+    coef = g.view(2, 1) * c.view(1, 2) - g.view(1, 2) * c.view(2, 1)
+    composition = (drho * torch.tensordot(coef, rho0, dims=([1], [0]))).sum(0)
+    scale = ((dthermal * (gas0 + dgas)).abs() + (thermal0 / cv0 * composition).abs()) / (cv0 + dcv)
+    assert ((dp32.double() - expected).abs() <= 8 * EPS32 * scale).all(), (dp32, expected)
+
+
 @pytest.mark.parametrize("solver", SOLVERS)
 @pytest.mark.parametrize("dtype", DTYPES)
 @pytest.mark.parametrize("warm", [False, True])
