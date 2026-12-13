@@ -89,7 +89,8 @@ inline torch::Tensor eval_const_cv_pressure_delta(
   auto gas0 = (rho0 * g).sum(0);
   auto dgas = (drho * g).sum(0);
   auto dcv = (drho * c).sum(0);
-  // coef[s][t] = g_s c_t - g_t c_s, antisymmetric; coef_rho0[s] = sum_t coef[s][t] rho0[t]
+  // coef[s][t] = g_s c_t - g_t c_s, antisymmetric; coef_rho0[s] = sum_t
+  // coef[s][t] rho0[t]
   auto gv = gas_coef.to(drho.options()).reshape({ns, 1});
   auto cv = cv_coef.to(drho.options()).reshape({ns, 1});
   auto coef = gv * cv.t() - gv.t() * cv;
