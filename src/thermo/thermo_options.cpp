@@ -66,9 +66,10 @@ ThermoOptions ThermoOptionsImpl::from_yaml(YAML::Node const& config,
       thermo->h2_cp_mode(
           config["reference-state"]["h2-cp-mode"].as<std::string>());
       TORCH_CHECK(thermo->h2_cp_mode() == "equilibrium" ||
-                      thermo->h2_cp_mode() == "normal",
+                      thermo->h2_cp_mode() == "normal" ||
+                      thermo->h2_cp_mode() == "frozen",
                   "Invalid h2-cp-mode '", thermo->h2_cp_mode(),
-                  "'; allowed: equilibrium, normal");
+                  "'; allowed: equilibrium, normal, frozen");
     }
     if (thermo->verbose()) {
       std::cout << "[ThermoOptions] use_h2_cp = " << thermo->use_h2_cp() << " ("

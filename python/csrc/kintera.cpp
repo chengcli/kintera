@@ -6,6 +6,8 @@
 #include <torch/extension.h>
 
 // kintera
+#include <kintera/thermo/h2_rotation.h>
+
 #include <kintera/kinetics/evolve_implicit.hpp>
 #include <kintera/kintera_formatter.hpp>
 #include <kintera/photochem/kinetics_base_reader.hpp>
@@ -38,6 +40,19 @@ PYBIND11_MODULE(kintera, m) {
         py::arg("filename"));
   m.def("nasa9_gibbs_rt", &kintera::nasa9_gibbs_rt, py::arg("temp"),
         py::arg("species"));
+
+  // cp/R of the pure para and ortho H2 ensembles (h2_rotation.h), elementwise
+  auto h2cp = [](double (*f)(double)) {
+    return [f](torch::Tensor temp) {
+      auto T = temp.to(torch::kCPU, torch::kFloat64).contiguous();
+      auto cp = torch::empty_like(T);
+      for (int64_t i = 0; i < T.numel(); ++i)
+        cp.data_ptr<double>()[i] = f(T.data_ptr<double>()[i]);
+      return cp.to(temp.device(), temp.scalar_type());
+    };
+  };
+  m.def("h2_cp_para", h2cp(kintera::h2_cp_para), py::arg("temp"));
+  m.def("h2_cp_ortho", h2cp(kintera::h2_cp_ortho), py::arg("temp"));
 
   auto pySpeciesThermo =
       py::class_<kintera::SpeciesThermoImpl, kintera::SpeciesThermo>(
