@@ -4,6 +4,7 @@
 #include <initializer_list>
 #include <iomanip>
 #include <limits>
+#include <vector>
 
 // torch
 #include <ATen/native/DispatchStub.h>
@@ -306,14 +307,32 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   //! stays mass-neutral; a genuine increment that small is deferred to a
   //! later step, not lost, and a NaN increment passes through unflushed. A
   //! column at rest returns exactly zero. The dry row is always zero and the
-  //! internal energy is unchanged by construction.
+  //! internal energy is unchanged by construction. CUDA graph capture: the
+  //! first call for a reference (the one that fills the cache and runs the
+  //! setup refusal, which reads back to the host) is made outside capture,
+  //! at setup; inside capture the reference is matched by storage identity
+  //! (data pointer, strides, version counter) against the tensors of the most
+  //! recent call outside capture, so the caller passes those same rho_ref
+  //! and e_ref tensors, unmodified, on every captured call; any other
+  //! reference, an in-place write since that call, or a settings change is
+  //! refused there, as is an inference-tensor reference, which carries no
+  //! version counter (writes through .data or .numpy() carry no version and
+  //! are the caller's responsibility, as they are outside capture).
+  //! reset_reference_increment() drops the cache and releases the registered
+  //! tensors.
   torch::Tensor forward_increments(torch::Tensor const& rho_ref,
                                    torch::Tensor const& e_ref,
                                    torch::Tensor const& drho,
                                    torch::Tensor const& de,
                                    bool warm_start = false);
   //! drop the cached reference increment (a new reference column)
-  void reset_reference_increment() { ref_increment_ = torch::Tensor(); }
+  void reset_reference_increment() {
+    ref_increment_ = torch::Tensor();
+    ref_rho_ = torch::Tensor();
+    ref_e_ = torch::Tensor();
+    ref_rho_src_ = torch::Tensor();  // release the registered tensors too
+    ref_e_src_ = torch::Tensor();
+  }
   //! The reference column equilibrated once with the same solve (CANOE-79):
   //! rho_ref (1 + ny, ...) and e_ref float64; returns the rows (1 + ny, ...)
   //! float64 after the adjustment, the dry row unchanged. A reference built
@@ -340,11 +359,17 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   //! forward_increments: the reference column's own species increment
   //! (ny, ...) float64, the reference it was made from, and the solve mode and
   //! the digest of the species thermo and solver options it was made with. The
-  //! reference is matched by value (torch::equal): an identity shortcut on
-  //! storage and version counter would miss writes through .data or .numpy(),
-  //! which do not bump the version, and inference tensors carry no version at
-  //! all
+  //! reference is matched by value (torch::equal) outside CUDA graph
+  //! capture: an identity shortcut on storage and version counter would miss
+  //! writes through .data or .numpy(), which do not bump the version, and
+  //! inference tensors carry no version at all. Inside capture, where
+  //! torch::equal cannot run, it is matched by the data pointers, strides and
+  //! version counters of the tensors of the most recent call outside capture;
+  //! those tensors are kept (ref_rho_src_, ref_e_src_) so that their storage
+  //! is not freed and reused by another tensor while registered
   torch::Tensor ref_increment_, ref_rho_, ref_e_;
+  torch::Tensor ref_rho_src_, ref_e_src_;
+  uint32_t ref_rho_version_ = 0, ref_e_version_ = 0;
   SolveMode ref_solve_mode_ = SolveMode::automatic;
   uint64_t ref_options_digest_ = 0;
   torch::Tensor const& _counter(torch::Device device);  // made if missing

@@ -333,6 +333,15 @@ int64_t ThermoYImpl::take_saturation_adjustment_failures() {
   return n;
 }
 
+// the version counter of a tensor for the capture-time identity match; an
+// inference tensor carries none (it can still be written in place under
+// inference mode), so 0: such a reference is refused inside capture above
+static uint32_t version_of(torch::Tensor const& t) {
+  return t.is_inference()
+             ? 0u
+             : t.unsafeGetTensorImpl()->version_counter().current_version();
+}
+
 torch::Tensor ThermoYImpl::forward_increments(torch::Tensor const& rho_ref,
                                               torch::Tensor const& e_ref,
                                               torch::Tensor const& drho,
@@ -358,9 +367,17 @@ torch::Tensor ThermoYImpl::forward_increments(torch::Tensor const& rho_ref,
     return (yfrac - y0) * rho;
   };
   // closure (ii): the reference column's own increment, once per reference,
-  // solve mode and options. The reference is matched by value: a shortcut on
-  // storage identity and version counter would miss writes through .data or
-  // .numpy() (no version bump) and fails on inference tensors (no version)
+  // solve mode and options. Outside CUDA graph capture the reference is
+  // matched by value: a shortcut on storage identity and version counter
+  // would miss writes through .data or .numpy() (no version bump) and fails
+  // on inference tensors (no version). Inside capture torch::equal cannot run
+  // (its host read-back invalidates the capture, kintera#169), so there the
+  // reference is matched by storage identity: the same tensors (data pointer,
+  // sizes, strides, device, version counter) as the most recent call outside
+  // capture, which are kept so that their storage stays allocated. Any
+  // other reference, or a solve-mode or settings change, is refused inside
+  // capture rather than solved, because the miss path reads the bound check
+  // back to the host.
   // the solver settings forward() reads per call are not in the species
   // digest: hash them next to it, so a uv_solver, ftol or max_iter change
   // refreshes the cache (and with it the equilibration refusal)
@@ -368,11 +385,55 @@ torch::Tensor ThermoYImpl::forward_increments(torch::Tensor const& rho_ref,
   fnv1a(digest, options->uv_solver());
   fnv1a(digest, options->ftol());
   fnv1a(digest, options->max_iter());
-  bool same = ref_increment_.defined() && solve_mode == ref_solve_mode_ &&
-              digest == ref_options_digest_ &&
-              ref_rho_.sizes() == rho_ref.sizes() &&
-              ref_rho_.device() == rho_ref.device() &&
-              torch::equal(ref_rho_, rho_ref) && torch::equal(ref_e_, e_ref);
+  bool keyed = ref_increment_.defined() && solve_mode == ref_solve_mode_ &&
+               digest == ref_options_digest_ &&
+               ref_rho_.sizes() == rho_ref.sizes() &&
+               ref_rho_.device() == rho_ref.device();
+  // the tensors a capture is matched against: the caller's tensors are kept
+  // (their storage then cannot be freed and its address reused by another
+  // tensor) with their version counters (an in-place write since the
+  // registration is seen); writes through .data or .numpy() do not bump the
+  // version and remain the caller's responsibility, as outside capture
+  auto register_source = [&]() {
+    ref_rho_src_ = rho_ref;
+    ref_e_src_ = e_ref;
+    ref_rho_version_ = version_of(rho_ref);
+    ref_e_version_ = version_of(e_ref);
+  };
+  bool same;
+  if (capture_active(rho_ref.device())) {
+    // an inference tensor carries no version counter, so an in-place write
+    // under inference mode since the registration would go unseen: refused
+    TORCH_CHECK(!rho_ref.is_inference() && !e_ref.is_inference(),
+                "forward_increments: inside CUDA graph capture the reference "
+                "cannot be an inference tensor (it carries no version counter, "
+                "so an in-place write since the setup call would go unseen): "
+                "pass the reference as ordinary tensors");
+    bool identity = keyed && ref_rho_src_.defined() &&
+                    ref_rho_src_.data_ptr() == rho_ref.data_ptr() &&
+                    ref_e_src_.data_ptr() == e_ref.data_ptr() &&
+                    ref_rho_src_.strides() == rho_ref.strides() &&
+                    ref_e_src_.strides() == e_ref.strides() &&
+                    ref_rho_version_ == version_of(rho_ref) &&
+                    ref_e_version_ == version_of(e_ref);
+    TORCH_CHECK(identity,
+                "forward_increments: inside CUDA graph capture the reference "
+                "is matched by storage, and this reference (or the current "
+                "solve mode and solver options) was not evaluated before the "
+                "capture, or was written in place since: call "
+                "forward_increments on these same rho_ref and e_ref tensors "
+                "outside capture first (the setup call, or any later eager "
+                "call) and pass them on every captured call");
+    same = true;
+  } else {
+    same =
+        keyed && torch::equal(ref_rho_, rho_ref) && torch::equal(ref_e_, e_ref);
+    // an eager hit by value re-registers these tensors as the ones a later
+    // capture is matched against: the most recent call outside capture
+    // decides, so a caller that evaluated the reference on one storage and
+    // then switched to an equal-valued one is not refused (kintera#170)
+    if (same) register_source();
+  }
   if (!same) {
     auto inc = adjust(rho_ref, e_ref, /*warm=*/false);
     // the setup refusal (CANOE-79): the reference must be equilibrated, so
@@ -386,6 +447,7 @@ torch::Tensor ThermoYImpl::forward_increments(torch::Tensor const& rho_ref,
         " (4096 eps of the float64 solve); equilibrate_reference() first");
     ref_rho_ = rho_ref.clone();
     ref_e_ = e_ref.clone();
+    register_source();
     ref_increment_ = inc;
     ref_solve_mode_ = solve_mode;
     ref_options_digest_ = digest;
