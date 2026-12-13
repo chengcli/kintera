@@ -319,7 +319,9 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   //! version counter (writes through .data or .numpy() carry no version and
   //! are the caller's responsibility, as they are outside capture).
   //! reset_reference_increment() drops the cache and releases the registered
-  //! tensors.
+  //! tensors. Either a reset or an eager call with a new reference frees the
+  //! cached increment that graphs captured earlier still read: re-capture
+  //! after it before replaying.
   torch::Tensor forward_increments(torch::Tensor const& rho_ref,
                                    torch::Tensor const& e_ref,
                                    torch::Tensor const& drho,
