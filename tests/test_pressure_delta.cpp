@@ -90,6 +90,21 @@ TEST_P(PressureDeltaSpeciesForm, MatchesDoubleTotalsAtRelativeRoundOff) {
           .all()
           .item<bool>())
       << r.name << " " << dp32 << expected;
+  // an FP64 reference with FP32 departures: rho0 is cast like the coefficients
+  auto dp32_mixed = kintera::eval_const_cv_pressure_delta(
+      f32(thermal0), cv0_32, f32(dthermal), f32(drho), rho0, g, c);
+  EXPECT_TRUE(torch::equal(dp32_mixed, dp32)) << r.name;
+  // the same rows on CUDA when a device is present: bitwise with the CPU
+  if (torch::cuda::is_available()) {
+    auto cu = [](torch::Tensor const& t) { return t.to(torch::kCUDA); };
+    auto dp_cuda = kintera::eval_const_cv_pressure_delta(
+        cu(thermal0), cu(cv0), cu(dthermal), cu(drho), cu(rho0), cu(g), cu(c));
+    EXPECT_TRUE(torch::equal(dp_cuda.cpu(), dp)) << r.name;
+    auto dp32_cuda = kintera::eval_const_cv_pressure_delta(
+        cu(f32(thermal0)), cu(cv0_32), cu(f32(dthermal)), cu(f32(drho)),
+        cu(f32(rho0)), cu(f32(g)), cu(f32(c)));
+    EXPECT_TRUE(torch::equal(dp32_cuda.cpu(), dp32)) << r.name;
+  }
   if (ns == 1) {
     // one species: the composition share is exactly zero, so the FP32 result
     // is the thermal share bitwise, as the function forms it

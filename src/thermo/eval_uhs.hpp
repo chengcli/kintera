@@ -45,8 +45,8 @@ torch::Tensor eval_entropy_R(torch::Tensor temp, torch::Tensor pres,
 //! The composition share thermal0 dgas - p0 dcv is two products of the
 //! reference thermal energy with the departure's gas and heat-capacity shares,
 //! each ~ thermal0 drho R/cv and equal for one species: in FP32 each rounds
-//! at the totals scale first, so their difference carries ~eps32 thermal0 R/cv
-//! |drho| of noise wherever drho != 0 (CANOE-134: 5e-4 Pa per cell on a cold
+//! at the totals scale first, so their difference carries ~eps32 R T |drho|
+//! of noise wherever drho != 0 (CANOE-134: 5e-4 Pa per cell on a cold
 //! bubble, which an HLLC solve turns into spurious contact fluxes). With the
 //! summed dgas and dcv that cancellation cannot be avoided; the per-species
 //! overload below forms the composition share exactly. Use this form for FP64
@@ -68,10 +68,13 @@ inline torch::Tensor eval_const_cv_pressure_delta(torch::Tensor const& thermal0,
 //! species gives exactly zero and a mixture keeps its composition term at
 //! relative round-off; the thermal share dthermal (gas0 + dgas) and the
 //! denominator cv0 + dcv are as above. drho and rho0 are (nspecies, ...) with
-//! the species axis first; gas_coef = R_s per mass (zero for condensates) and
-//! cv_coef = cv_s per mass are (nspecies,), cast to drho's dtype and device;
-//! thermal0, cv0 and dthermal broadcast over the trailing shape. gas0, dgas and
-//! dcv are the sums over species of rho0, drho with the coefficients.
+//! the species axis first; rho0, gas_coef = R_s per mass (zero for
+//! condensates) and cv_coef = cv_s per mass are cast to drho's dtype and
+//! device, so an FP64 reference with FP32 departures is fine; thermal0, cv0
+//! and dthermal broadcast over the trailing shape. gas0, dgas and dcv are the
+//! sums over species of rho0, drho with the coefficients. The species
+//! contraction is an elementwise product summed over the species axis, not a
+//! matmul: it has no TF32 path on CUDA.
 inline torch::Tensor eval_const_cv_pressure_delta(
     torch::Tensor const& thermal0, torch::Tensor const& cv0,
     torch::Tensor const& dthermal, torch::Tensor const& drho,
@@ -84,17 +87,21 @@ inline torch::Tensor eval_const_cv_pressure_delta(
               "axis first and gas_coef, cv_coef one entry per species");
   std::vector<int64_t> shape(drho.dim(), 1);
   shape[0] = ns;
+  auto r0 = rho0.to(drho.options());
   auto g = gas_coef.to(drho.options()).reshape(shape);
   auto c = cv_coef.to(drho.options()).reshape(shape);
-  auto gas0 = (rho0 * g).sum(0);
+  auto gas0 = (r0 * g).sum(0);
   auto dgas = (drho * g).sum(0);
   auto dcv = (drho * c).sum(0);
   // coef[s][t] = g_s c_t - g_t c_s, antisymmetric; coef_rho0[s] = sum_t
-  // coef[s][t] rho0[t]
+  // coef[s][t] rho0[t] as an elementwise product summed over t (no matmul,
+  // so no TF32 path on CUDA)
   auto gv = gas_coef.to(drho.options()).reshape({ns, 1});
   auto cv = cv_coef.to(drho.options()).reshape({ns, 1});
-  auto coef = gv * cv.t() - gv.t() * cv;
-  auto coef_rho0 = torch::tensordot(coef, rho0, {1}, {0});
+  auto coef = gv * cv.t() - gv.t() * cv;  // (ns, ns)
+  std::vector<int64_t> cshape(drho.dim() + 1, 1);
+  cshape[0] = ns, cshape[1] = ns;
+  auto coef_rho0 = (coef.reshape(cshape) * r0.unsqueeze(0)).sum(1);
   auto composition = (drho * coef_rho0).sum(0);
   return (dthermal * (gas0 + dgas) + thermal0 / cv0 * composition) /
          (cv0 + dcv);

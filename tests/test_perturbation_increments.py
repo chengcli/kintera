@@ -164,6 +164,12 @@ def test_species_form_binding():
     scale = ((dthermal * (gas0 + dgas)).abs() + (thermal0 / cv0 * composition).abs()) / (cv0 + dcv)
     assert dp32.dtype == torch.float32
     assert ((dp32.double() - expected).abs() <= 8 * EPS32 * scale).all(), (dp32, expected)
+    # an FP64 reference with FP32 departures: rho0 is cast like the coefficients
+    assert torch.equal(eval_const_cv_pressure_delta(f32(thermal0), f32(cv0), f32(dthermal), f32(drho), rho0, g, c), dp32)
+    if torch.cuda.is_available():
+        cu = lambda t: t.to("cuda")
+        assert torch.equal(eval_const_cv_pressure_delta(cu(thermal0), cu(cv0), cu(dthermal), cu(drho), cu(rho0), cu(g), cu(c)).cpu(), dp)
+        assert torch.equal(eval_const_cv_pressure_delta(cu(f32(thermal0)), cu(f32(cv0)), cu(f32(dthermal)), cu(f32(drho)), cu(f32(rho0)), cu(f32(g)), cu(f32(c))).cpu(), dp32)
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
