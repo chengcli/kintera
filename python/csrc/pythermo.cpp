@@ -53,9 +53,22 @@ void bind_thermo(py::module& m) {
       .ADD_OPTION(double, TO, ftol)
       .ADD_OPTION(std::string, TO, uv_solver);
 
-  m.def("eval_const_cv_pressure_delta", &kintera::eval_const_cv_pressure_delta,
+  m.def("eval_const_cv_pressure_delta",
+        py::overload_cast<torch::Tensor const&, torch::Tensor const&,
+                          torch::Tensor const&, torch::Tensor const&,
+                          torch::Tensor const&, torch::Tensor const&>(
+            &kintera::eval_const_cv_pressure_delta),
         arg("thermal0"), arg("gas0"), arg("cv0"), arg("dthermal"), arg("dgas"),
         arg("dcv"));
+  // the per-species form (CANOE-137): no cancelling totals-scale products
+  m.def("eval_const_cv_pressure_delta",
+        py::overload_cast<torch::Tensor const&, torch::Tensor const&,
+                          torch::Tensor const&, torch::Tensor const&,
+                          torch::Tensor const&, torch::Tensor const&,
+                          torch::Tensor const&>(
+            &kintera::eval_const_cv_pressure_delta),
+        arg("thermal0"), arg("cv0"), arg("dthermal"), arg("drho"), arg("rho0"),
+        arg("gas_coef"), arg("cv_coef"));
   m.def("eval_const_cv_temperature_delta",
         &kintera::eval_const_cv_temperature_delta, arg("thermal0"), arg("cv0"),
         arg("dthermal"), arg("dcv"));

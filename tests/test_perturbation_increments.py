@@ -141,6 +141,37 @@ def test_increments_match_fp64_difference(row):
     assert abs(dT32.double() - dT_ref) <= 8 * EPS32 * scale_T, (dT32, dT_ref)
 
 
+def test_species_form_binding():
+    """CANOE-137: the per-species overload of eval_const_cv_pressure_delta is exposed by
+    keyword (thermal0, cv0, dthermal, drho, rho0, gas_coef, cv_coef), keeps the inputs'
+    dtype, and on a dry-air + vapor mixture matches the FP64 difference of totals in
+    FP64 and stays within 8 eps32 of the two shares' magnitudes in FP32 (the arithmetic
+    itself is test_pressure_delta.cpp's)"""
+    f32 = lambda t: t.to(torch.float32)
+    g, c = torch.tensor([287.0, 461.5]), torch.tensor([717.5, 1384.5])
+    rho0 = torch.tensor([[1.1, 1.1, 1.1], [0.01, 0.01, 0.01]])
+    drho = torch.tensor([[0.05, -0.03, 0.001], [0.001, -0.0005, 0.0002]])
+    thermal0 = torch.full((3,), 2.5e5)
+    dthermal = torch.tensor([3.0e2, -1.5e2, 1.0e-3])
+    gas0, cv0 = (rho0 * g.view(2, 1)).sum(0), (rho0 * c.view(2, 1)).sum(0)
+    dgas, dcv = (drho * g.view(2, 1)).sum(0), (drho * c.view(2, 1)).sum(0)
+    expected = (thermal0 + dthermal) * (gas0 + dgas) / (cv0 + dcv) - thermal0 * gas0 / cv0
+    dp = eval_const_cv_pressure_delta(thermal0=thermal0, cv0=cv0, dthermal=dthermal, drho=drho, rho0=rho0, gas_coef=g, cv_coef=c)
+    assert dp.dtype == torch.float64 and torch.allclose(dp, expected, rtol=1e-11, atol=1e-9)
+    dp32 = eval_const_cv_pressure_delta(f32(thermal0), f32(cv0), f32(dthermal), f32(drho), f32(rho0), f32(g), f32(c))
+    coef = g.view(2, 1) * c.view(1, 2) - g.view(1, 2) * c.view(2, 1)
+    composition = (drho * torch.tensordot(coef, rho0, dims=([1], [0]))).sum(0)
+    scale = ((dthermal * (gas0 + dgas)).abs() + (thermal0 / cv0 * composition).abs()) / (cv0 + dcv)
+    assert dp32.dtype == torch.float32
+    assert ((dp32.double() - expected).abs() <= 8 * EPS32 * scale).all(), (dp32, expected)
+    # an FP64 reference with FP32 departures: rho0 is cast like the coefficients
+    assert torch.equal(eval_const_cv_pressure_delta(f32(thermal0), f32(cv0), f32(dthermal), f32(drho), rho0, g, c), dp32)
+    if torch.cuda.is_available():
+        cu = lambda t: t.to("cuda")
+        assert torch.equal(eval_const_cv_pressure_delta(cu(thermal0), cu(cv0), cu(dthermal), cu(drho), cu(rho0), cu(g), cu(c)).cpu(), dp)
+        assert torch.equal(eval_const_cv_pressure_delta(cu(f32(thermal0)), cu(f32(cv0)), cu(f32(dthermal)), cu(f32(drho)), cu(f32(rho0)), cu(f32(g)), cu(f32(c))).cpu(), dp32)
+
+
 @pytest.mark.parametrize("solver", SOLVERS)
 @pytest.mark.parametrize("dtype", DTYPES)
 @pytest.mark.parametrize("warm", [False, True])
