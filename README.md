@@ -119,6 +119,16 @@ pip install .
 
 KINTERA includes a complete photochemistry module for modeling photolysis reactions in planetary atmospheres.
 
+### Titan moses00
+
+The [Titan example](examples/titan_moses00/) checks 468 reaction rates at
+four levels, integrates a 91-level column and compares eight species against
+KINETICS-base and Cassini/Huygens observations. All inputs are included.
+
+```bash
+python examples/titan_moses00/run_moses00.py
+```
+
 ### Architecture
 
 ```

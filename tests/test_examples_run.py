@@ -93,3 +93,18 @@ def test_earth_dry_column_is_not_isothermal(tmp_path):
     assert spread > 1.0, (
         f"the whole column is within {spread} K of itself; "
         f"extrapolate_dz is not updating the layer slices")
+
+
+def test_titan_moses00_rates(tmp_path):
+    """Run the bundled case from a clean directory without the external KB tree."""
+    case = tmp_path / "titan_moses00"
+    shutil.copytree(EXAMPLES / "titan_moses00", case, ignore=shutil.ignore_patterns("output"))
+    output = tmp_path / "results"
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES="", OMP_NUM_THREADS="1")
+    result = subprocess.run(
+        [sys.executable, str(case / "run_moses00.py"), "--rates-only", "--output-dir", str(output)],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=TIMEOUT,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len((output / "rates.csv").read_text().splitlines()) == 469  # header + 468 reactions
+    assert not (output / "profiles.npz").exists()
