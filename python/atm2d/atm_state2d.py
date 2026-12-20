@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 from typing import Sequence
 
 import torch
@@ -91,6 +92,14 @@ class AtmState2D:
     gravity:
         Gravitational acceleration in CGS units, used by binary diffusion.
 
+    gravity_radius_cm:
+        Optional planet radius. With altitudes in cm, use inverse-square
+        gravity at each vertical face, taking gravity as its surface value.
+        This parameter alone does not change the divergence operator.
+    x1v:
+        Optional physical sampling altitudes, e.g. KB boundary nodes. Defaults
+        to the midpoints of the cell faces.
+
     Notes
     -----
     The geometry follows the ``snapy`` convention:
@@ -103,6 +112,8 @@ class AtmState2D:
     pressure: torch.Tensor
     concentration: torch.Tensor
     gravity: float = 980.665
+    gravity_radius_cm: float | None = None
+    x1v: torch.Tensor | None = None
 
     def __post_init__(self) -> None:
         self.x1f = _as_1d_tensor(self.x1f, "x1f")
@@ -125,7 +136,19 @@ class AtmState2D:
 
         self.dx1f = self.x1f[1:] - self.x1f[:-1]
         self.dx2f = self.x2f[1:] - self.x2f[:-1]
-        self.x1v = 0.5 * (self.x1f[:-1] + self.x1f[1:])
+        if self.x1v is None:
+            self.x1v = 0.5 * (self.x1f[:-1] + self.x1f[1:])
+        else:
+            self.x1v = _as_1d_tensor(self.x1v, "x1v", device=self.device, dtype=self.dtype)
+            if (self.x1v.shape != self.dx1f.shape
+                    or not torch.all(self.x1v.diff() > 0)
+                    or not torch.all((self.x1v >= self.x1f[:-1]) & (self.x1v <= self.x1f[1:]))):
+                raise ValueError("x1v must specify one increasing altitude per cell")
+        radius = self.gravity_radius_cm
+        if radius is not None and (
+            not isfinite(radius) or radius <= 0 or not torch.all(radius + self.x1f > 0)
+        ):
+            raise ValueError("gravity_radius_cm and all face radii must be positive")
         self.x2v = 0.5 * (self.x2f[:-1] + self.x2f[1:])
         self._dx1v = self.x1v[1:] - self.x1v[:-1]
         self._dx2v = self.x2v[1:] - self.x2v[:-1]
@@ -136,6 +159,14 @@ class AtmState2D:
             raise ValueError("pressure must have shape (ncol, nlyr)")
         if self.concentration.shape[:2] != (self.ncol, self.nlyr):
             raise ValueError("concentration must have shape (ncol, nlyr, nspecies)")
+
+    @property
+    def gravity_x1f(self) -> torch.Tensor:
+        """Gravity at vertical faces in cm/s²."""
+        radius = self.gravity_radius_cm
+        if radius is None:
+            return torch.full_like(self.x1f, self.gravity)
+        return self.gravity * (radius / (radius + self.x1f)).square()
 
     @property
     def nlyr(self) -> int:

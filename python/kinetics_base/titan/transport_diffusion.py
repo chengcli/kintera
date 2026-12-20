@@ -7,8 +7,8 @@ the molecular diffusion of a trace species in the N2-dominated bath:
 
 where
 
-  * `T` is the cell-centered temperature (K)
-  * `n` is the cell-centered total number density (cm^-3)
+  * `T` is the local temperature (K)
+  * `n` is the local total number density (cm^-3)
   * `m_i` is the molecular mass of species `i` (amu)
   * the 28 amu reference is N2 (the bath), 16 amu is the
     Cheng-derivation normalisation species (CH4).
@@ -111,20 +111,6 @@ def kinetics_base_titan_cheng_diffusion(
     n_tot = n_tot.to(dtype=dtype, device=device)
     T = T.to(dtype=dtype, device=device)
 
-    # Cheng species-mass factor: sqrt((1 + 28/m_i) / (1 + 28/16))
-    # The 16 amu normalisation is from CH4 in the Cheng derivation.
-    # KB-Titan pun metadata stores spurious masses for placeholder
-    # species: M, RAYEAR, U → 0 amu; ions → negative amu (charge
-    # encoded in the slot). For those species the formula would
-    # produce NaN/Inf, so clamp masses to a minimum of 1 amu before
-    # the divide. Their diffusion coefficient is physically irrelevant:
-    # M / RAYEAR / U are fixed-density placeholders, ions are
-    # filtered out of the chemistry in neutrals_only mode.
-    masses_safe = torch.clamp(masses, min=1.0)
-    species_factor = torch.sqrt(
-        (1.0 + 28.0 / masses_safe) / (1.0 + 28.0 / 16.0)
-    )  # shape (nspecies,)
-
     # Per-cell scalar 7.3e16 * T^0.75 / n. Guard against n==0 and T==0
     # (the kintera grid has "extended" altitude slots above the real
     # atmosphere where both are zero — extended cells are not part of
@@ -132,21 +118,15 @@ def kinetics_base_titan_cheng_diffusion(
     valid = (n_tot > 0) & (T > 0)
     n_safe = torch.where(valid, n_tot, torch.ones_like(n_tot))
     T_safe = torch.where(valid, T, torch.ones_like(T))
-    cell_scalar = 7.3e16 * torch.pow(T_safe, 0.75) / n_safe  # (ncol, nlyr)
-    cell_scalar = torch.where(valid, cell_scalar, torch.zeros_like(cell_scalar))
+    diag = _cheng_diffusivity(T_safe, n_safe, masses)
+    return torch.diag_embed(torch.where(valid.unsqueeze(-1), diag, 0.0))
 
-    # D[c, l, i, i] = cell_scalar[c, l] * species_factor[i]
-    diag = cell_scalar.unsqueeze(-1) * species_factor.view(1, 1, -1)  # (ncol, nlyr, nspecies)
 
-    # Embed on a diagonal (ncol, nlyr, nspecies, nspecies)
-    D = torch.zeros(
-        (state.ncol, state.nlyr, nspecies, nspecies),
-        dtype=dtype, device=device,
-    )
-    idx = torch.arange(nspecies, device=device)
-    D[..., idx, idx] = diag
-
-    return D
+def _cheng_diffusivity(temperature, density, masses):
+    """Diagonal diffusivities evaluated at supplied cells or interfaces."""
+    # Nonphysical placeholders with zero or negative masses are fixed.
+    factor = torch.sqrt((1.0 + 28.0 / masses.clamp_min(1.0)) / (1.0 + 28.0 / 16.0))
+    return (7.3e16 * temperature**0.75 / density).unsqueeze(-1) * factor
 
 
 def kinetics_base_titan_moses_diffusion(

@@ -49,12 +49,21 @@ def load_inms_ch4():
     return np.array(bins).T
 
 
-def plot(output):
+def plot(output, historical=None):
     with np.load(output / "profiles.npz") as d:
         names = d["species"].tolist()
         z = d["altitude_km"]
         kb = d["c_kb"] / d["density"][:, None]
         kt = d["c_kintera"] / d["density"][:, None]
+        steps = len(d["steps"]) if "steps" in d else 60
+        levels = d["levels"] if "levels" in d else np.arange(len(z))
+    if historical is not None:
+        with np.load(historical / "profiles.npz") as old:
+            np.testing.assert_array_equal(names, old["species"])
+            np.testing.assert_array_equal(
+                kb, old["c_kb"][levels] / old["density"][levels, None]
+            )
+            previous = old["c_kintera"][levels] / old["density"][levels, None]
 
     fig, axes = plt.subplots(2, 4, figsize=(15.5, 8.6), sharey=True)
     legend = {}
@@ -96,6 +105,16 @@ def plot(output):
         i = names.index(sp)
         # Use the same common mask as the historical eight-panel comparison.
         mask = (kb[:, i] > 1e-15) & (kt[:, i] > 0)
+        if historical is not None:
+            valid = mask & (previous[:, i] > 0)
+            ax.plot(
+                previous[valid, i],
+                z[valid],
+                "--",
+                color="#bd731b",
+                lw=1.7,
+                label="Kintera (historical, CH₄ fixed)",
+            )
         ax.plot(kb[mask, i], z[mask], color="#154a78", lw=2.3, label="KINETICS-base")
         ax.plot(
             kt[mask, i],
@@ -105,14 +124,17 @@ def plot(output):
             ms=3.8,
             mfc="none",
             mew=1.1,
-            label="Kintera",
+            label="Kintera" if historical is None else "Kintera (COEFF1)",
         )
         ax.set_xscale("log")
         ax.xaxis.set_major_locator(LogLocator(numticks=7))
         ax.set_title("".join(f"$_{s}$" if s.isdigit() else s for s in sp), fontsize=14)
         ax.set_xlabel("Mixing ratio")
         ax.grid(alpha=0.24, which="major")
-        ax.set_ylim(60, 1450)
+        if historical is None:
+            ax.set_ylim(60, 1450)
+        else:
+            ax.set_ylim(40, 1550)
         handles, labels = ax.get_legend_handles_labels()
         legend.update(zip(labels, handles))
 
@@ -123,16 +145,16 @@ def plot(output):
         [legend[k] for k in keys],
         keys,
         loc="lower center",
-        ncol=5,
+        ncol=5 if historical is None else 3,
         fontsize=10,
         frameon=False,
         bbox_to_anchor=(0.5, 0.005),
     )
     fig.suptitle(
-        "Titan atmospheric composition after 60 steps with the moses00 network",
+        f"Titan atmospheric composition after {steps} steps with the moses00 network",
         fontsize=16,
     )
-    fig.tight_layout(rect=(0, 0.045, 1, 0.99))
+    fig.tight_layout(rect=(0, 0.045 if historical is None else 0.085, 1, 0.99))
     for ext in ("png", "pdf"):
         fig.savefig(output / f"fig_titan_ss_match.{ext}", dpi=300, bbox_inches="tight")
     plt.close(fig)
@@ -144,4 +166,8 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=HERE / "output")
-    plot(parser.parse_args().output_dir)
+    parser.add_argument(
+        "--historical-dir", type=Path, help="Overlay the original 91-level calculation"
+    )
+    args = parser.parse_args()
+    plot(args.output_dir, args.historical_dir)

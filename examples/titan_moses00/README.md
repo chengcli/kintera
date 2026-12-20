@@ -5,6 +5,9 @@ The example checks the historical Kintera results and plots eight species
 against the KINETICS-base reference and Cassini/Huygens observations.
 All model inputs, cross sections, reference tables and observations are here.
 
+For the spherical transport comparison and step refinement, see
+[the corrected transport run](#compare-the-corrected-transport-with-kinetics-base).
+
 ## Run
 
 From the repository root, use an environment with Kintera installed and
@@ -63,6 +66,96 @@ KB solution. Agreement with the historical run does not establish independent
 convergence. Differences from KB persist aloft, particularly for C₄H₂
 and HC₃N. The figure uses the original shared mask of positive Kintera
 mixing ratios and KB mixing ratios above 1e-15.
+
+## Compare the corrected transport with KINETICS-base
+
+The original script above remains the historical regression. The new
+[run_transport.py](run_transport.py) uses the Python modules in this checkout.
+After installing the pinned requirements, run the following from the repository
+root on Linux. The small launcher links the checkout's Python code and the
+installed 2.7.4 native libraries in a temporary directory. It leaves the wheel
+unchanged. With a native build of this branch, omit `"$case/with_checkout.py"`
+and run the corresponding script in the example directory directly.
+
+```bash
+case=examples/titan_moses00
+out="$case/output"
+python "$case/with_checkout.py" run_moses00.py --no-plot --output-dir "$out/legacy"
+python "$case/with_checkout.py" run_transport.py --output-dir "$out/corrected"
+python "$case/plot_profiles.py" --output-dir "$out/corrected" --historical-dir "$out/legacy"
+```
+
+The default comparison uses the same 30,947,775.7 seconds and the same
+`fort.7.kt` initial mixing ratios at the common levels. It advances the 82
+physical nodes L9–L90 (49–1,527 km, NALT1=10 in Fortran). The historical
+rate check still uses all 91 input levels. The KB reference comes from the
+bundled output of the original run. No external KB installation is needed.
+
+- [COEFF1](../../python/kinetics_base/titan/coeff1.py) follows the
+  [neutral Titan Fortran routine](https://github.com/cshsgy/UM-TITAN/blob/9a5a0804090929e72b34001b3702d05d2dace565/photochem/baseline/model/titan_moses00/case/COEFF1.f90)
+  with zero wind and thermal diffusion factor. It evaluates Cheng diffusion
+  at each face and uses the log density gradient, temperature correction,
+  lower-node gas mass and spherical shell factors. The atmospheric gradient
+  already accounts for stratification. The separate gravity-only control
+  uses `g(z) = 135 (2575 / (2575 + z_km))²` in historical `mr_hybrid`.
+- The PUN header supplies five atom masses. The example reads all five atom
+  counts directly because the 2.7.4 PUN reader treats the H count as a mass.
+  M and condensates are excluded from the gas mass mean.
+- The two boundary half cells use the KB 3/4 and 1/4 weights for local
+  chemistry and storage. Fluxes use planetary surface area, velocities use
+  local area and lower type 3 uses the limiting velocity. Only the bottom
+  CH₄ mixing ratio is prescribed (0.014). Escape at the top uses 1,000 cm/s.
+- Each backward Euler step updates opacity, chemistry and transport until
+  the largest concentration change divided by
+  `max(new, current) + 1e-18 * density` is below 1e-6. The step fails after
+  16 iterations or if an accepted mixing ratio is below −1e-18 before
+  clipping. The 60-step run took 194 linear solves. The most negative
+  accepted mixing ratio before clipping was about −6e-49.
+
+### Controls and results
+
+```bash
+python "$case/with_checkout.py" run_transport.py --radial --output-dir "$out/radial-run"
+python "$case/with_checkout.py" run_transport.py --pin-ch4 --output-dir "$out/held"
+python "$case/with_checkout.py" run_transport.py --single --output-dir "$out/once"
+python "$case/with_checkout.py" run_transport.py --substeps 2 --output-dir "$out/refined"
+python "$case/with_checkout.py" run_transport.py --extra-steps 60 --output-dir "$out/extended"
+```
+
+Each directory contains `ratios.csv` (Kintera/KB, undefined for zero KB)
+and `profiles.npz`. The COEFF1 files include the original zero-based level
+numbers, step sizes, iterations, scaled changes, pin mask and steady equation
+residual in cm⁻³ s⁻¹ (NaN on prescribed rows). Use `levels` to select nodes.
+
+The error statistics below use the 217 absolute log₁₀ ratios at L60–L90 for
+C₂H₂, C₂H₄, C₂H₆, C₃H₈, C₄H₂, HCN and HC₃N. CH₄ is reported separately
+because its historical profile was prescribed. All errors are in dex.
+
+| Run | Median | Mean | 90th percentile | L80 CH₄ | L80 C₃H₈ | L80 C₄H₂ | L80 HC₃N |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Historical | 0.6360 | 0.8413 | 2.1239 | 1 fixed | 0.0847 | 0.00449 | 0.0188 |
+| Gravity only | 0.4179 | 0.4091 | 0.7399 | 1 fixed | 1.6771 | 0.1887 | 0.1742 |
+| COEFF1, CH₄ held | 0.5329 | 0.4195 | 0.7862 | 1 fixed | 0.8417 | 0.1619 | 0.1609 |
+| COEFF1, one solve per step | 0.4643 | 0.3996 | 0.7825 | 1.4125 | 0.8334 | 0.1694 | 0.1428 |
+| COEFF1, iterated | 0.4647 | 0.3999 | 0.7805 | 1.4130 | 0.8331 | 0.1705 | 0.1419 |
+| COEFF1, half steps | 0.4656 | 0.4080 | 0.8040 | 1.4164 | 0.8378 | 0.1614 | 0.1370 |
+| COEFF1, extended to 19.99 years | 0.4586 | 0.5797 | 1.2622 | 1.4640 | 0.7913 | 0.0510 | 0.0690 |
+
+The original schedule covers 0.98 Earth years. Halving every step changes
+the eight plotted species above L59 by a median 0.54% and at most 5.40%.
+The longer run shows continued evolution, particularly in C₄H₂ and HC₃N.
+Convergence of individual steps does not establish a common steady state.
+Large differences also remain outside the plotted set. For example the
+60-step C₆H₆ ratio at L80 is about 1.1e-6.
+
+The [transport tests](../../tests/test_titan_transport.py) check shell
+conservation, diffusive equilibrium, boundary fluxes, coupling and sample
+coefficients from the Fortran routine. A standalone comparison at the
+restart, with the neutral auxiliary corrections disabled, matched the
+sparsity of all 14,640 nonzero vertical entries for 60 evolving species.
+The largest relative coefficient difference was 6.1e-7. This check covers
+the vertical stencil including the end cells, before external boundary
+sources and chemistry.
 
 ## Data and provenance
 
