@@ -1,0 +1,522 @@
+ O2      = O2                                                CROSS_O2=O2_LORES1.DAT                          
+ O2      = O2      + M                                       CROSS_O2=O2+M_LORES1.DAT                        
+ O2      =2O                                                 CROSS_O2=2O_LORES1.DAT                          
+ O2      =2O       + M                                       CROSS_O2=2O+M_LORES1.DAT                        
+ O2      = O       + O(1D)                                   CROSS_O2=O+O_1D__LORES1.DAT                     
+ O3      = O3                                                CROSS_O3=O3_LORES1.DAT                          
+ O3      = O2      + O       + M                             CROSS_O3=O2+O+M_LORES1.DAT                      
+ O3      = O2(1D)  + O(1D)                                   CROSS_O3=O2_1D_+O_1D__LORES1.DAT                
+ O3      = O2      + O(1D)                                   CROSS_O3=O2+O_1D__LORES1.DAT                    
+ O3      =3O                                                 CROSS_O3=3O_LORES1.DAT                          
+ O3      = O2      + O                                       CROSS_O3=O2+O_LORES1.DAT                        
+ OH      = O       + H                                       CROSS_OH=O+H_LORES1.DAT                         
+ HO2     = OH      + O                                       CROSS_HO2=OH+O_LORES1.DAT                       
+ H2O     = H2O                                               CROSS_H2O=H2O_LORES1.DAT                        
+ H2O     = H       + OH      + M                             CROSS_H2O=H+OH+M_LORES1.DAT                     
+ H2O     = H       + OH                                      CROSS_H2O=H+OH_LORES1.DAT                       
+ H2O     = H2      + O(1D)                                   CROSS_H2O=H2+O_1D__LORES1.DAT                   
+ H2O     =2H       + O                                       CROSS_H2O=2H+O_LORES1.DAT                       
+ H2O2    =2OH                                                CROSS_H2O2=2OH_LORES1.DAT                       
+ CO      = CO                                                CROSS_CO=CO_LORES1.DAT                          
+ CO      = C       + O       + M                             CROSS_CO=C+O+M_LORES1.DAT                       
+ CO      = C       + O                                       CROSS_CO=C+O_LORES1.DAT                         
+ CO      = C(3P)   + O                                       CROSS_CO=C_3P_+O_LORES1.DAT                     
+ CO      = C(1P)   + O                                       CROSS_CO=C_1P_+O_LORES1.DAT                     
+ CO      = C(3D)   + O                                       CROSS_CO=C_3D_+O_LORES1.DAT                     
+ CO      = C       + O(3S)                                   CROSS_CO=C+O_3S__LORES1.DAT                     
+ CO2     = CO2                                               CROSS_CO2=CO2_LORES1.DAT                        
+ CO2     = CO      + O       + M                             CROSS_CO2=CO+O+M_LORES1.DAT                     
+ CO2     = CO      + O                                       CROSS_CO2=CO+O_LORES1.DAT                       
+ CO2     = CO      + O(1D)                                   CROSS_CO2=CO+O_1D__LORES1.DAT                   
+ CO2     = CO      + O(1S)                                   CROSS_CO2=CO+O_1S__LORES1.DAT                   
+ CO2     = CO(a)   + O                                       CROSS_CO2=CO_a_+O_LORES1.DAT                    
+ C3O2    = C3O2                                              CROSS_C3O2=C3O2_LORES1.DAT                      
+ C3O2    = CO      + CCO                                     CROSS_C3O2=CO+CCO_LORES1.DAT                    
+ C3O2    =2CO      + C                                       CROSS_C3O2=2CO+C_LORES1.DAT                     
+ C3O2    =2CO      + C(1D)                                   CROSS_C3O2=2CO+C_1D__LORES1.DAT                 
+ C3O2    =2CO      + C(1S)                                   CROSS_C3O2=2CO+C_1S__LORES1.DAT                 
+ HCO     = HCO                                               CROSS_HCO=HCO_LORES1.DAT                        
+ HCO     = H       + CO                                      CROSS_HCO=H+CO_LORES1.DAT                       
+ H2CO    = H2CO                                              CROSS_H2CO=H2CO_LORES1.DAT                      
+ H2CO    = HCO     + H                                       CROSS_H2CO=HCO+H_LORES1.DAT                     
+ H2CO    = H2      + CO                                      CROSS_H2CO=H2+CO_LORES1.DAT                     
+ H2CO    =2H       + CO                                      CROSS_H2CO=2H+CO_LORES1.DAT                     
+ CH3OH   = CH3OH                                             CROSS_CH3OH=CH3OH_LORES1.DAT                    
+ CH3OH   = CH3     + OH                                      CROSS_CH3OH=CH3+OH_LORES1.DAT                   
+ CH3OH   = H2CO    + H2                                      CROSS_CH3OH=H2CO+H2_LORES1.DAT                  
+ CH3OH   = CH3O    + H                                       CROSS_CH3OH=CH3O+H_LORES1.DAT                   
+ CH3OOH  = CH3O    + OH                                      CROSS_CH3OOH=CH3O+OH_LORES1.DAT                 
+ N2      = N2                                                CROSS_summedN2.DAT
+ N2      =2N                                                 CROSS_N2=2N_LORES1.DAT                          
+ N2O     = N2      + O(1D)                                   CROSS_N2O=N2+O_1D__LORES1.DAT                   
+ NO      = N       + O                                       CROSS_NO=N+O_LORES1.DAT                         
+ NO2     = NO2                                               CROSS_NO2=NO2_LORES1.DAT                        
+ NO2     = NO      + O                                       CROSS_NO2=NO+O_LORES1.DAT                       
+ NO3     = NO3                                               CROSS_NO3=NO3_LORES1.DAT                        
+ NO3     = NO2     + O                                       CROSS_NO3=NO2+O_LORES1.DAT                      
+ NO3     = NO      + O2                                      CROSS_NO3=NO+O2_LORES1.DAT                      
+ NO3     = NO2     + O       + M                             CROSS_NO3=NO2+O+M_LORES1.DAT                    
+ NO3     = NO      + O2      + M                             CROSS_NO3=NO+O2+M_LORES1.DAT                    
+ N2O4    = N2O4                                              CROSS_N2O4=N2O4_LORES1.DAT                      
+ N2O4    =2NO2                                               CROSS_N2O4=2NO2_LORES1.DAT                      
+ N2O5    = N2O5                                              CROSS_N2O5=N2O5_LORES1.DAT                      
+ N2O5    = NO      + NO3     + O                             CROSS_N2O5=NO+NO3+O_LORES1.DAT                  
+ N2O5    = NO2     + NO3                                     CROSS_N2O5=NO2+NO3_LORES1.DAT                   
+ HNO2    = OH      + NO                                      CROSS_HNO2=OH+NO_LORES1.DAT                     
+ HNO3    = NO2     + OH                                      CROSS_HNO3=NO2+OH_LORES1.DAT                    
+ HO2NO2  = HO2NO2                                            CROSS_HO2NO2=HO2NO2_LORES1.DAT                  
+ HO2NO2  = HO2     + NO2                                     CROSS_HO2NO2=HO2+NO2_LORES1.DAT                 
+ HO2NO2  = OH      + NO3                                     CROSS_HO2NO2=OH+NO3_LORES1.DAT                  
+ CH3O2NO2= CH3O2   + NO2                                     CROSS_CH3O2NO2=CH3O2+NO2_LORES1.DAT             
+ PAN     = PAN                                               CROSS_PAN=PAN_LORES1.DAT                        
+ PAN     = CH3CO3  + NO2                                     CROSS_PAN=CH3CO3+NO2_LORES1.DAT                 
+ PAN     = CH3CO2  + NO3                                     CROSS_PAN=CH3CO2+NO3_LORES1.DAT                 
+ CL2     =2CL                                                CROSS_CL2=2CL_LORES1.DAT                        
+ HCL     = H       + CL                                      CROSS_HCL=H+CL_LORES1.DAT                       
+ CH3CL   = CL      + CH3                                     CROSS_CH3CL=CL+CH3_LORES1.DAT                   
+ CH3OCL  = CH3O    + CL                                      CROSS_CH3OCL=CH3O+CL_LORES1.DAT                 
+ CCL3    = CCL3                                              CROSS_CCL3=CCL3_LORES1.DAT                      
+ CCL4    = CCL3    + CL                                      CROSS_CCL4=CCL3+CL_LORES1.DAT                   
+ CFCL3   = CFCL3                                             CROSS_CFCL3=CFCL3_LORES1.DAT                    
+ CFCL3   =3CL      + PROD                                    CROSS_CFCL3=3CL+PROD_LORES1.DAT                 
+ CFCL3   = CFCL2   + CL                                      CROSS_CFCL3=CFCL2+CL_LORES1.DAT                 
+ CF2CL2  = CF2CL2                                            CROSS_CF2CL2=CF2CL2_LORES1.DAT                  
+ CF2CL2  =2CL      + PROD                                    CROSS_CF2CL2=2CL+PROD_LORES1.DAT                
+ CF2CL2  = CF2CL   + CL                                      CROSS_CF2CL2=CF2CL+CL_LORES1.DAT                
+ CF3CL   = CF3     + CL                                      CROSS_CF3CL=CF3+CL_LORES1.DAT                   
+ CF3I    = CF3     + I                                       CROSS_CF3I=CF3+I_LORES1.DAT                     
+ CHF2CL  = CHF2CL                                            CROSS_CHF2CL=CHF2CL_LORES1.DAT                  
+ CHF2CL  = CF2CL   + H                                       CROSS_CHF2CL=CF2CL+H_LORES1.DAT                 
+ CHF2CL  = CL      + PROD                                    CROSS_CHF2CL=CL+PROD_LORES1.DAT                 
+ CHF2CL  = CL      +2F       + PROD                          CROSS_CHF2CL=CL+2F+PROD_LORES1.DAT              
+ CHFCL2  =2CL      + F       + PROD                          CROSS_CHFCL2=2CL+F+PROD_LORES1.DAT              
+ CHFCL2  = CFCL2   + H                                       CROSS_CHFCL2=CFCL2+H_LORES1.DAT                 
+ CH2FCL  = CL      + F       + CO2                           CROSS_CH2FCL=CL+F+CO2_LORES1.DAT               
+ CF2CLBR = CF2CL   + BR                                      CROSS_CF2CLBR=CF2CL+BR_LORES1.DAT               
+ CH3CCL3 =3CL      +2CO2     +2H2O                           CROSS_CH3CCL3=3CL+2CO2+2H2O_LORES1.DAT               
+ CH3CFCL2=2CL      + F       + PROD                          CROSS_CH3CFCL2=2CL+F+PROD_LORES1.DAT            
+ CH3CF2CL= CL      +2F       + PROD                          CROSS_CH3CF2CL=CL+2F+PROD_LORES1.DAT            
+ CF3CHCL2=2CL      +3F       + PROD                          CROSS_CF3CHCL2=2CL+3F+PROD_LORES1.DAT           
+ CF3CHFCL= CL      +4F       + PROD                          CROSS_CF3CHFCL=CL+4F+PROD_LORES1.DAT            
+ CF3CCL3 =3CL      +3F       +2CO2                           CROSS_CF3CCL3=3CL+3F+2CO2_LORES1.DAT            
+ C2CL3F3 =3CL      +3F       + PROD                          CROSS_C2CL3F3=3CL+3F+PROD_LORES1.DAT            
+ CF3CFCL2=2CL      +4F       +2CO2                           CROSS_CF3CFCL2=2CL+4F+2CO2_LORES1.DAT           
+ C2CL2F4 =2CL      +4F       + PROD                          CROSS_C2CL2F4=2CL+4F+PROD_LORES1.DAT            
+ C2F5CL  = CL      + PROD                                    CROSS_C2F5CL=CL+PROD_LORES1.DAT                 
+ PRF5CL2a=2CL      +5F       + PROD                          CROSS_PRF5CL2a=2CL+5F+PROD_LORES1.DAT           
+ PRF5CL2b=2CL      +5F       + PROD                          CROSS_PRF5CL2b=2CL+5F+PROD_LORES1.DAT           
+ FCO2CL  = FCO     + CLO                                     CROSS_FCO2CL=FCO+CLO_LORES1.DAT                 
+ FCO2H   = HF      + CO2                                     CROSS_FCO2H=HF+CO2_LORES1.DAT                   
+ FCO3N   = FCO     + NO2                                     CROSS_FCO3N=FCO+NO2_LORES1.DAT                  
+ CHFO    = FCO     + H                                       CROSS_CHFO=FCO+H_LORES1.DAT                     
+ HF      = H       + F                                       CROSS_HF=H+F_LORES1.DAT                         
+ FNO     = NO      + F                                       CROSS_FNO=NO+F_LORES1.DAT                       
+ CF4     = CF4                                               CROSS_CF4=CF4_LORES1.DAT                        
+ CF4     = CF3     + F                                       CROSS_CF4=CF3+F_LORES1.DAT                      
+ C2F6    = C2F6                                              CROSS_C2F6=C2F6_LORES1.DAT                      
+ C2F6    =2CF3                                               CROSS_C2F6=2CF3_LORES1.DAT                      
+ CLO     = CL      + O                                       CROSS_CLO=CL+O_LORES1.DAT                       
+ CLOO    = CLO     + O                                       CROSS_CLOO=CLO+O_LORES1.DAT                     
+ OCLO    = CLO     + O                                       CROSS_OCLO=CLO+O_LORES1.DAT                     
+ CLO3    = CLO     + O2                                      CROSS_CLO3=CLO+O2_LORES1.DAT                    
+ CL2O    = CL2O                                              CROSS_CL2O=CL2O_LORES1.DAT                      
+ CL2O    = CL      + CLO                                     CROSS_CL2O=CL+CLO_LORES1.DAT                    
+ CL2O2   = CL      + CLOO                                    CROSS_CL2O2=CL+CLOO_LORES1.DAT                  
+ CL2O2   =2CLO                                               CROSS_CL2O2=2CLO_LORES1.DAT                     
+ CL2O3   = CLO     + CLOO                                    CROSS_CL2O3=CLO+CLOO_LORES1.DAT                 
+ COCL2   = COCL2                                             CROSS_COCL2=COCL2_LORES1.DAT                    
+ COCL2   = COCL    + CL                                      CROSS_COCL2=COCL+CL_LORES1.DAT                  
+ COCL2   =2CL      + CO                                      CROSS_COCL2=2CL+CO_LORES1.DAT                   
+ HOCL    = OH      + CL                                      CROSS_HOCL=OH+CL_LORES1.DAT                     
+ CLNO    = CL      + NO                                      CROSS_CLNO=CL+NO_LORES1.DAT                     
+ CLNO2   = CLNO2                                             CROSS_CLNO2=CLNO2_LORES1.DAT                    
+ CLNO2   = CL      + NO2                                     CROSS_CLNO2=CL+NO2_LORES1.DAT                   
+ CLONO   = CL      + NO2                                     CROSS_CLONO=CL+NO2_LORES1.DAT                   
+ CLNO3   = CLNO3                                             CROSS_CLNO3=CLNO3_LORES1.DAT                    
+ CLNO3   = CL      + NO3                                     CROSS_CLNO3=CL+NO3_LORES1.DAT                   
+ CLNO3   = O       + CLONO                                   CROSS_CLNO3=O+CLONO_LORES1.DAT                  
+ CLNO3   = CLO     + NO2                                     CROSS_CLNO3=CLO+NO2_LORES1.DAT                  
+ CF3BR   = CF3     + BR                                      CROSS_CF3BR=CF3+BR_LORES1.DAT                   
+ CF2BR2  =2F       +2BR      + PROD                          CROSS_CF2BR2=2F+2BR+PROD_LORES1.DAT             
+ C2F4BR2 =4F       +2BR      + PROD                          CROSS_C2F4BR2=4F+2BR+PROD_LORES1.DAT            
+ C2F4BR2 =2BR      +2F       + PROD                          CROSS_C2F4BR2=2BR+2F+PROD_LORES1.DAT            
+ BR2     =2BR                                                CROSS_BR2=2BR_LORES1.DAT                        
+ HBR     = H       + BR                                      CROSS_HBR=H+BR_LORES1.DAT                       
+ CH3BR   = CH3     + BR                                      CROSS_CH3BR=CH3+BR_LORES1.DAT                   
+ CHBR3   =3BR      + PROD                                    CROSS_CHBR3=3BR+PROD_LORES1.DAT                 
+ BRO     = BR      + O                                       CROSS_BRO=BR+O_LORES1.DAT                       
+ HOBR    = OH      + BR                                      CROSS_HOBR=OH+BR_LORES1.DAT                     
+ BRNO3   = BRNO3                                             CROSS_BRNO3=BRNO3_LORES1.DAT                    
+ BRNO3   = BRO     + NO2                                     CROSS_BRNO3=BRO+NO2_LORES1.DAT                  
+ BRNO3   = BR      + NO3                                     CROSS_BRNO3=BR+NO3_LORES1.DAT                   
+ BRCL    = BR      + CL                                      CROSS_BRCL=BR+CL_LORES1.DAT                     
+ COF2    = COF2                                              CROSS_COF2=COF2_LORES1.DAT                      
+ COF2    =2F       + CO                                      CROSS_COF2=2F+CO_LORES1.DAT                     
+ COF2    = F2      + CO                                      CROSS_COF2=F2+CO_LORES1.DAT                     
+ COFCL   = CL      + F       + CO                            CROSS_COFCL=CL+F+CO_LORES1.DAT                  
+ NH      = N       + H                                       CROSS_NH=N+H_LORES1.DAT                         
+ NH2     = NH      + H                                       CROSS_NH2=NH+H_LORES1.DAT                       
+ NH3     = NH3                                               CROSS_NH3=NH3_LORES1.DAT                        
+ NH3     = NH2     + H                                       CROSS_NH3=NH2+H_LORES1.DAT                      
+ NH3     = NH(a)   + H2                                      CROSS_NH3=NH_a_+H2_LORES1.DAT                   
+ NH3     = NH      +2H                                       CROSS_NH3=NH+2H_LORES1.DAT                      
+ aNH3    = aNH3                                              CROSS_NH3=NH3_LORES1.DAT                        
+ aNH3    = aNH2    + H                                       CROSS_NH3=NH2+H_LORES1.DAT                      
+ aNH3    = aNH(a)  + H2                                      CROSS_NH3=NH_a_+H2_LORES1.DAT                   
+ aNH3    = aNH     +2H                                       CROSS_NH3=NH+2H_LORES1.DAT                      
+ N2H4    = N2H3    + H                                       CROSS_N2H4=N2H3+H_LORES1.DAT                    
+ CH2NH   = HCN     + H2                                      CROSS_CH2NH=HCN+H2_LORES1.DAT                   
+ CH3NH2  = CH3NH2                                            CROSS_CH3NH2=CH3NH2_LORES1.DAT                  
+ CH3NH2  = CH2NH   +2H                                       CROSS_CH3NH2=CH2NH+2H_LORES1.DAT                
+ CH3NH2  = CH2NH2  + H                                       CROSS_CH3NH2=CH2NH2+H_LORES1.DAT                
+ CH3NH2  = CH3NH   + H                                       CROSS_CH3NH2=CH3NH+H_LORES1.DAT                 
+ CH3NH2  = HCN     + H2      +2H                             CROSS_CH3NH2=HCN+H2+2H_LORES1.DAT               
+ CH3NH2  = HCN     +2H2                                      CROSS_CH3NH2=HCN+2H2_LORES1.DAT                 
+ CH3NH2  = CH4     + NH                                      CROSS_CH3NH2=CH4+NH_LORES1.DAT                  
+ CH3NH2  = (1)CH2  + NH3                                     CROSS_CH3NH2=_1_CH2+NH3_LORES1.DAT              
+ CH3NH2  = CH3     + NH2                                     CROSS_CH3NH2=CH3+NH2_LORES1.DAT                 
+ CH3NH2  = CN      +2H2      + H                             CROSS_CH3NH2=CN+2H2+H_LORES1.DAT                
+ PH3     = PH3                                               CROSS_PH3=PH3_LORES1.DAT                        
+ PH3     = PH2     + H                                       CROSS_PH3=PH2+H_LORES1.DAT                      
+ H2      = H2                                                CROSS_H2=H2_LORES1.DAT                          
+ H2      =2H                                                 CROSS_H2=2H_LORES1.DAT                          
+ H2      = H2      + RAY                                     CROSS_H2=H2+RAY_LORES1.DAT                      
+ HE      = HE      + RAY                                     CROSS_HE=HE+RAY_LORES1.DAT                      
+ CH      = CH                                                CROSS_CH=CH_LORES1.DAT                          
+ CH      = C       + H       + M                             CROSS_CH=C+H+M_LORES1.DAT                       
+ CH      = C       + H                                       CROSS_CH=C+H_LORES1.DAT                         
+ CH      = C(1D)   + H                                       CROSS_CH=C_1D_+H_LORES1.DAT                     
+ CH      = C(1S)   + H                                       CROSS_CH=C_1S_+H_LORES1.DAT                     
+ (3)CH2  = CH      + H                                       CROSS__3_CH2=CH+H_LORES1.DAT                    
+ CH3     = CH3                                               CROSS_CH3=CH3_LORES1.DAT                        
+ CH3     = (1)CH2  + H                                       CROSS_CH3=_1_CH2+H_LORES1.DAT                   
+ CH3     = CH      + H2                                      CROSS_CH3=CH+H2_LORES1.DAT                      
+ CH4     = CH4                                               CROSS_CH4=CH4_LORES1.DAT                        
+ CH4     = M                                                 CROSS_CH4=M_LORES1.DAT                          
+ CH4     = (1)CH2  + H2                                      CROSS_CH4=_1_CH2+H2_LORES1.DAT                  
+ CH4     = (1)CH2  +2H                                       CROSS_CH4=_1_CH2+2H_LORES1.DAT                  
+ CH4     = (3)CH2  +2H                                       CROSS_CH4=_3_CH2+2H_LORES1.DAT                  
+ CH4     = CH      + H       + H2                            CROSS_CH4=CH+H+H2_LORES1.DAT                    
+ CH4     = CH3     + H                                       CROSS_CH4=CH3+H_LORES1.DAT                      
+ CH4     = C(1D)   +2H2                                      CROSS_CH4=C_1D_+2H2_LORES1.DAT                  
+ CH4     = CO      +2H2O     + PROD                          CROSS_CH4=CO+2H2O+PROD_LORES1.DAT               
+ CH4M    = CH4M                                              CROSS_CH4M=CH4M_LORES1.DAT                      
+ CH4M    = CH3     + H                                       CROSS_CH4M=CH3+H_LORES1.DAT                     
+ CH4M    = (1)CH2  + H2                                      CROSS_CH4M=_1_CH2+H2_LORES1.DAT                 
+ CH4M    = (3)CH2  +2H                                       CROSS_CH4M=_3_CH2+2H_LORES1.DAT                 
+ CH4M    = (1)CH2  +2H                                       CROSS_CH4M=_1_CH2+2H_LORES1.DAT                 
+ CH4M    = CH      + H       + H2                            CROSS_CH4M=CH+H+H2_LORES1.DAT                   
+ C2      = C2                                                CROSS_C2=C2_LORES1.DAT                          
+ C2      =2C                                                 CROSS_C2=2C_LORES1.DAT                          
+ C2H2    = C2H2                                              CROSS_C2H2=C2H2_LORES1.DAT                      
+ C2H2    = C2H     + H                                       CROSS_C2H2=C2H+H_LORES1.DAT                     
+ C2H2    = C2      + H2                                      CROSS_C2H2=C2+H2_LORES1.DAT                     
+ C2H3    = C2H2    + H                                       CROSS_C2H3=C2H2+H_LORES1.DAT                    
+ C2H4    = C2H4                                              CROSS_C2H4=C2H4_LORES1.DAT                      
+ C2H4    = C2H2    + H2                                      CROSS_C2H4=C2H2+H2_LORES1.DAT                   
+ C2H4    = C2H2    +2H                                       CROSS_C2H4=C2H2+2H_LORES1.DAT                   
+ C2H4    = C2H3    + H                                       CROSS_C2H4=C2H3+H_LORES1.DAT                    
+ C2H5    = C2H5                                              CROSS_C2H5=C2H5_LORES1.DAT                      
+ C2H5    = CH3     + (1)CH2                                  CROSS_C2H5=CH3+_1_CH2_LORES1.DAT                
+ C2H6    = C2H6                                              CROSS_C2H6=C2H6_LORES1.DAT                      
+ C2H6    = C2H2    +2H2                                      CROSS_C2H6=C2H2+2H2_LORES1.DAT                  
+ C2H6    = C2H4    + H2                                      CROSS_C2H6=C2H4+H2_LORES1.DAT                   
+ C2H6    = C2H4    +2H                                       CROSS_C2H6=C2H4+2H_LORES1.DAT                   
+ C2H6    = CH4     + (1)CH2                                  CROSS_C2H6=CH4+_1_CH2_LORES1.DAT                
+ C2H6    =2CH3                                               CROSS_C2H6=2CH3_LORES1.DAT                      
+ C3H3    = C3H3                                              CROSS_C3H3=C3H3_LORES1.DAT                      
+ C3H3    = c-C3H2  + H                                       CROSS_C3H3=C3H2+H_LORES1.DAT                    
+ C3H3    = l-C3H2  + H                                       CROSS_C3H3=C3H2+H_LORES1.DAT                    
+ C3H3    = C3      + H2      + H                             CROSS_C3H3=C3+H2+H_LORES1.DAT                   
+ CH3C2H  = CH3C2H                                            CROSS_CH3C2H=CH3C2H_LORES1.DAT                  
+ CH3C2H  = C3H3    + H                                       CROSS_CH3C2H=C3H3+H_LORES1.DAT                  
+ CH3C2H  = l-C3H2  + H2                                      CROSS_CH3C2H=C3H2+H2_LORES1.DAT                 
+ CH3C2H  = c-C3H2  + H2                                      CROSS_CH3C2H=C3H2+H2_LORES1.DAT                 
+ CH3C2H  = (1)CH2  + C2H2                                    CROSS_CH3C2H=_1_CH2+C2H2_LORES1.DAT             
+ CH2CCH2 = CH2CCH2                                           CROSS_CH2CCH2=CH2CCH2_LORES1.DAT                
+ CH2CCH2 = C3H3    + H                                       CROSS_CH2CCH2=C3H3+H_LORES1.DAT                 
+ CH2CCH2 = c-C3H2  + H2                                      CROSS_CH2CCH2=C3H2+H2_LORES1.DAT                
+ CH2CCH2 = l-C3H2  + H2                                      CROSS_CH2CCH2=C3H2+H2_LORES1.DAT                
+ C3H5    = C3H5                                              CROSS_C3H5=C3H5_LORES1.DAT                      
+ C3H5    = CH2CCH2 + H                                       CROSS_C3H5=CH2CCH2+H_LORES1.DAT                 
+ C3H5    = CH3C2H  + H                                       CROSS_C3H5=CH3C2H+H_LORES1.DAT                  
+ C3H5    = C2H2    + CH3                                     CROSS_C3H5=C2H2+CH3_LORES1.DAT                  
+ C3H6    = C3H6                                              CROSS_C3H6=C3H6_LORES1.DAT                      
+ C3H6    = C2H2    + CH4                                     CROSS_C3H6=C2H2+CH4_LORES1.DAT                  
+ C3H6    = CH2CCH2 + H2                                      CROSS_C3H6=CH2CCH2+H2_LORES1.DAT                
+ C3H6    = CH3C2H  + H2                                      CROSS_C3H6=CH3C2H+H2_LORES1.DAT                 
+ C3H6    = C3H5    + H                                       CROSS_C3H6=C3H5+H_LORES1.DAT                    
+ C3H6    = C2H3    + CH3                                     CROSS_C3H6=C2H3+CH3_LORES1.DAT                  
+ C3H6    = C2H4    + (1)CH2                                  CROSS_C3H6=C2H4+_1_CH2_LORES1.DAT               
+ C3H8    = C3H8                                              CROSS_C3H8=C3H8_LORES1.DAT                      
+ C3H8    = C3H6    + H2                                      CROSS_C3H8=C3H6+H2_LORES1.DAT                   
+ C3H8    = C2H6    + (1)CH2                                  CROSS_C3H8=C2H6+_1_CH2_LORES1.DAT               
+ C3H8    = C2H5    + CH3                                     CROSS_C3H8=C2H5+CH3_LORES1.DAT                  
+ C3H8    = C2H4    + CH4                                     CROSS_C3H8=C2H4+CH4_LORES1.DAT                  
+ C4H2    = C4H2                                              CROSS_C4H2=C4H2_LORES1.DAT                      
+ C4H2    = C4H     + H                                       CROSS_C4H2=C4H+H_LORES1.DAT                     
+ C4H2    = C2H2    + C2                                      CROSS_C4H2=C2H2+C2_LORES1.DAT                   
+ C4H2    =2C2H                                               CROSS_C4H2=2C2H_LORES1.DAT                      
+ C4H4    = C4H4                                              CROSS_C4H4=C4H4_LORES1.DAT                      
+ C4H4    = C4H2    + H2                                      CROSS_C4H4=C4H2+H2_LORES1.DAT                   
+ C4H4    =2C2H2                                              CROSS_C4H4=2C2H2_LORES1.DAT                     
+ 1-C4H6  = 1-C4H6                                            CROSS_1-C4H6=1-C4H6_LORES1.DAT                  
+ 1-C4H6  = C4H4    +2H                                       CROSS_1-C4H6=C4H4+2H_LORES1.DAT                 
+ 1-C4H6  = C2H4    + C2H     + H                             CROSS_1-C4H6=C2H4+C2H+H_LORES1.DAT              
+ 1-C4H6  =2C2H2    + H2                                      CROSS_1-C4H6=2C2H2+H2_LORES1.DAT                
+ 1-C4H6  = C2H3    + C2H     + H2                            CROSS_1-C4H6=C2H3+C2H+H2_LORES1.DAT             
+ 1-C4H6  = C3H3    + CH3                                     CROSS_1-C4H6=C3H3+CH3_LORES1.DAT                
+ 1-C4H6  = C2H5    + C2H                                     CROSS_1-C4H6=C2H5+C2H_LORES1.DAT                
+ 1,2-C4H6= 1,2-C4H6                                          CROSS_1,2-C4H6=1,2-C4H6_LORES1.DAT              
+ 1,2-C4H6= C4H4    +2H                                       CROSS_1,2-C4H6=C4H4+2H_LORES1.DAT               
+ 1,2-C4H6= CH2CCH2 + (1)CH2                                  CROSS_1,2-C4H6=CH2CCH2+_1_CH2_LORES1.DAT        
+ 1,2-C4H6= CH3C2H  + (1)CH2                                  CROSS_1,2-C4H6=CH3C2H+_1_CH2_LORES1.DAT         
+ 1,2-C4H6= C3H3    + CH3                                     CROSS_1,2-C4H6=C3H3+CH3_LORES1.DAT              
+ 1,2-C4H6=2C2H2    + H2                                      CROSS_1,2-C4H6=2C2H2+H2_LORES1.DAT              
+ 1,2-C4H6= C2H3    + C2H     + H2                            CROSS_1,2-C4H6=C2H3+C2H+H2_LORES1.DAT           
+ 1,2-C4H6= C2H3    + C2H2    + H                             CROSS_1,2-C4H6=C2H3+C2H2+H_LORES1.DAT           
+ 1,2-C4H6= C2H4    + C2H2                                    CROSS_1,2-C4H6=C2H4+C2H2_LORES1.DAT             
+ 1,2-C4H6= C4H5    + H                                       CROSS_1,2-C4H6=C4H5+H_LORES1.DAT                
+ 1,3-C4H6= 1,3-C4H6                                          CROSS_1,3-C4H6=1,3-C4H6_LORES1.DAT              
+ 1,3-C4H6= C3H3    + CH3                                     CROSS_1,3-C4H6=C3H3+CH3_LORES1.DAT              
+ 1,3-C4H6= C4H5    + H                                       CROSS_1,3-C4H6=C4H5+H_LORES1.DAT                
+ 1,3-C4H6= C2H4    + C2H2                                    CROSS_1,3-C4H6=C2H4+C2H2_LORES1.DAT             
+ 1,3-C4H6=2C2H3                                              CROSS_1,3-C4H6=2C2H3_LORES1.DAT                 
+ 1,3-C4H6= C4H4    + H2                                      CROSS_1,3-C4H6=C4H4+H2_LORES1.DAT               
+ C4H8    = C4H8                                              CROSS_C4H8=C4H8_LORES1.DAT                      
+ C4H8    = C3H5    + CH3                                     CROSS_C4H8=C3H5+CH3_LORES1.DAT                  
+ C4H8    = 1,3-C4H6+2H                                       CROSS_C4H8=1,3-C4H6+2H_LORES1.DAT               
+ C4H8    =2C2H4                                              CROSS_C4H8=2C2H4_LORES1.DAT                     
+ C4H8    = C2H5    + C2H3                                    CROSS_C4H8=C2H5+C2H3_LORES1.DAT                 
+ C4H8    = C2H2    +2CH3                                     CROSS_C4H8=C2H2+2CH3_LORES1.DAT                 
+ C4H8    = CH2CCH2 + CH4                                     CROSS_C4H8=CH2CCH2+CH4_LORES1.DAT               
+ C4H8    = CH3C2H  + CH4                                     CROSS_C4H8=CH3C2H+CH4_LORES1.DAT                
+ C4H10   = C4H10                                             CROSS_C4H10=C4H10_LORES1.DAT                    
+ C4H10   = C4H8    + H2                                      CROSS_C4H10=C4H8+H2_LORES1.DAT                  
+ C4H10   = C2H6    + C2H4                                    CROSS_C4H10=C2H6+C2H4_LORES1.DAT                
+ C4H10   =2C2H5                                              CROSS_C4H10=2C2H5_LORES1.DAT                    
+ C4H10   = C3H6    + CH3     + H                             CROSS_C4H10=C3H6+CH3+H_LORES1.DAT               
+ C4H10   = C2H4    +2CH3                                     CROSS_C4H10=C2H4+2CH3_LORES1.DAT                
+ C4H10   = C3H6    + CH4                                     CROSS_C4H10=C3H6+CH4_LORES1.DAT                 
+ C4H10   = C3H8    + (1)CH2                                  CROSS_C4H10=C3H8+_1_CH2_LORES1.DAT              
+ C6H2    = C6H2                                              CROSS_C6H2=C6H2_LORES1.DAT                      
+ CN      = CN                                                CROSS_CN=CN_LORES1.DAT                          
+ CN      = C       + N                                       CROSS_CN=C+N_LORES1.DAT                         
+ HCN     = HCN                                               CROSS_HCN=HCN_LORES1.DAT                        
+ HCN     = H       + CN                                      CROSS_HCN=H+CN_LORES1.DAT                       
+ CH3CN   = CH3CN                                             CROSS_CH3CN=CH3CN_LORES1.DAT                    
+ CH3CN   = CH3     + CN                                      CROSS_CH3CN=CH3+CN_LORES1.DAT                   
+ CH3CN   = H       + CH2CN                                   CROSS_CH3CN=H+CH2CN_LORES1.DAT                  
+ HC3N    = HC3N                                              CROSS_HC3N=HC3N_LORES1.DAT                      
+ HC3N    = C2H     + CN                                      CROSS_HC3N=C2H+CN_LORES1.DAT                    
+ HC3N    = H       + C3N                                     CROSS_HC3N=H+C3N_LORES1.DAT                     
+ C2N2    = C2N2                                              CROSS_C2N2=C2N2_LORES1.DAT                      
+ C2N2    =2CN                                                CROSS_C2N2=2CN_LORES1.DAT                       
+ C4N2    = C3N     + CN                                      CROSS_C4N2=C3N+CN_LORES1.DAT                    
+ H2S     = H2S                                               CROSS_H2S=H2S_LORES1.DAT                        
+ H2S     = M                                                 CROSS_H2S=M_LORES1.DAT                          
+ H2S     = H       + SH                                      CROSS_H2S=H+SH_LORES1.DAT                       
+ S2      =2S                                                 CROSS_S2=2S_LORES1.DAT                          
+ S3      = S3                                                CROSS_S3=S3_LORES1.DAT                          
+ S4      = S4                                                CROSS_S4=S4_LORES1.DAT                          
+ SO      = SO                                                CROSS_SO=SO_LORES1.DAT                          
+ SO      = S       + O       + M                             CROSS_SO=S+O+M_LORES1.DAT                       
+ SO      = S       + O                                       CROSS_SO=S+O_LORES1.DAT                         
+ SO2     = SO2                                               CROSS_SO2=SO2_LORES1.DAT                        
+ SO2     = M                                                 CROSS_SO2=M_LORES1.DAT                          
+ SO2     = SO      + O                                       CROSS_SO2=SO+O_LORES1.DAT                       
+ SO2     = S       + O2                                      CROSS_SO2=S+O2_LORES1.DAT                       
+ SO2     = S       +2O                                       CROSS_SO2=S+2O_LORES1.DAT                       
+ SO3     = SO3                                               CROSS_SO3=SO3_LORES1.DAT                        
+ SO3     = SO2     + O                                       CROSS_SO3=SO2+O_LORES1.DAT                      
+ SO3     = SO2     + O(1D)                                   CROSS_SO3=SO2+O_1D__LORES1.DAT                  
+ SO3     = SO      + O2                                      CROSS_SO3=SO+O2_LORES1.DAT                      
+ SO3     = SO      +2O                                       CROSS_SO3=SO+2O_LORES1.DAT                      
+ S2O     = S2O                                               CROSS_S2O=S2O_LORES1.DAT                        
+ S2O     = SO      + S       + M                             CROSS_S2O=SO+S+M_LORES1.DAT                     
+ SOCL2   = SOCL2                                             CROSS_SOCL2=SOCL2_LORES1.DAT                    
+ SOCL2   = SOCL    + CL                                      CROSS_SOCL2=SOCL+CL_LORES1.DAT                  
+ SOCL2   = SO      + CL2                                     CROSS_SOCL2=SO+CL2_LORES1.DAT                   
+ SOCL2   = SO      +2CL                                      CROSS_SOCL2=SO+2CL_LORES1.DAT                   
+ SO2CL2  = SO2CL2                                            CROSS_SO2CL2=SO2CL2_LORES1.DAT                  
+ SO2CL2  = SOCL2   + O                                       CROSS_SO2CL2=SOCL2+O_LORES1.DAT                 
+ SO2CL2  = SOCL2   + O(1D)                                   CROSS_SO2CL2=SOCL2+O_1D__LORES1.DAT             
+ OCS     = OCS                                               CROSS_OCS=OCS_LORES1.DAT                        
+ OCS     = M                                                 CROSS_OCS=M_LORES1.DAT                          
+ OCS     = CO      + S       + M                             CROSS_OCS=CO+S+M_LORES1.DAT                     
+ CS2     = CS      + S                                       CROSS_CS2=CS+S_LORES1.DAT                       
+ SF6     = SF6                                               CROSS_SF6=SF6_LORES1.DAT                        
+ SF6     =6F       + S                                       CROSS_SF6=6F+S_LORES1.DAT                       
+ SF6     = SF6+    + E                                       CROSS_SF6=SF6++E_LORES1.DAT                     
+ H       = H+      + E                                       CROSS_H=H++E_LORES1.DAT                         
+ H       = H       + E 20-40                                 CROSS_H=H+E_20-40_LORES1.DAT                    
+ H       = H       + E 40-80                                 CROSS_H=H+E_40-80_LORES1.DAT                    
+ H       = H       + E 80+                                   CROSS_H=H+E_80+_LORES1.DAT                      
+ HE      = HE+     + E                                       CROSS_HE=HE++E_LORES1.DAT                       
+ H2      = H2+     + E                                       CROSS_H2=H2++E_LORES1.DAT                       
+ H2      = H+      + H       + E                             CROSS_H2=H++H+E_LORES1.DAT                      
+ H2      = H2+     + E 20-40                                 CROSS_H2=H2++E_20-40_LORES1.DAT                 
+ H2      = H2+     + E 40-80                                 CROSS_H2=H2++E_40-80_LORES1.DAT                 
+ H2      = H2+     + E 80+                                   CROSS_H2=H2++E_80+_LORES1.DAT                   
+ C       = C+      + E                                       CROSS_C=C++E_LORES1.DAT                         
+ C(1D)   = C+      + E                                       CROSS_C_1D_=C++E_LORES1.DAT                     
+ C(1S)   = C+      + E                                       CROSS_C_1S_=C++E_LORES1.DAT                     
+ CH      = CH+     + E                                       CROSS_CH=CH++E_LORES1.DAT                       
+ CH+     = C+      + H                                       CROSS_CH+=C++H_LORES1.DAT                       
+ CH3     = CH3+    + E                                       CROSS_CH3=CH3++E_LORES1.DAT                     
+ CH4     = CH4+    + E                                       CROSS_CH4=CH4+.DAT                     
+ CH4     = CH3+    + H       + E                             CROSS_CH4=CH3+.DAT                   
+ CH4     = CH2+    + H2      + E                             CROSS_CH4=CH2+.DAT                  
+ CH4     = CH+     + H       + H2                            CROSS_CH4=CH++H+H2_LORES1.DAT                   
+ CH4     = C+      +2H2      + E                             CROSS_CH4=C++2H2+E_LORES1.DAT                   
+ CH4     = CH3     + H+      + E                             CROSS_CH4=CH3+H++E_LORES1.DAT                   
+ CH4     = CH2     + H2+     + E                             CROSS_CH4=CH2+H2++E_LORES1.DAT                  
+ C2      = C2+     + E                                       CROSS_C2=C2++E_LORES1.DAT                       
+ C2H2    = C2H2+   + E                                       CROSS_C2H2=C2H2++E_LORES1.DAT                   
+ C2H2    = C2H+    + H       + E                             CROSS_C2H2=C2H++H+E_LORES1.DAT                  
+ C2H2    = C2+     + H2      + E                             CROSS_C2H2=C2++H2+E_LORES1.DAT                  
+ C2H2    = CH2+    + C       + E                             CROSS_C2H2=CH2++C+E_LORES1.DAT                  
+ C2H2    = CH+     + CH      + E                             CROSS_C2H2=CH++CH+E_LORES1.DAT                  
+ C2H2    = C+      + CH2     + E                             CROSS_C2H2=C++CH2+E_LORES1.DAT                  
+ C2H2    = H+      + C2H     + E                             CROSS_C2H2=H++C2H+E_LORES1.DAT                  
+ c-C3H   = C3      + H                                       CROSS_c-C3H=C3+H_XSCN_LORES_004.DAT
+ l-C3H   = C3      + H                                       CROSS_l-C3H=C3+H_XSCN_LORES_004.DAT
+ c-C3H2  = C3      + H2                                      CROSS_c-C3H2=C3+H2_XSCN_LORES_004.DAT
+ c-C3H2  = c-C3H   + H                                       CROSS_c-C3H2=c-C3H+H_XSCN_LORES_004.DAT
+ c-C3H2  = l-C3H   + H                                       CROSS_c-C3H2=l-C3H+H_XSCN_LORES_004.DAT
+ l-C3H2  = C3      + H2                                      CROSS_l-C3H2=C3+H2_XSCN_LORES_004.DAT
+ l-C3H2  = c-C3H   + H                                       CROSS_l-C3H2=c-C3H+H_XSCN_LORES_004.DAT
+ l-C3H2  = l-C3H   + H                                       CROSS_l-C3H2=l-C3H+H_XSCN_LORES_004.DAT
+ t-C3H2  = c-C3H   + H                                       CROSS_t-C3H2=c-C3H+H_XSCN_LORES_004.DAT
+ t-C3H2  = l-C3H   + H                                       CROSS_t-C3H2=l-C3H+H_XSCN_LORES_004.DAT
+ CH3C2H  = C3H4+   + E                                       CROSS_CH3C2H=C3H4++E_LORES1.DAT                 
+ CH3C2H  = l-C3H3+ + H       + E                             CROSS_CH3C2H=C3H3++H+E_LORES1.DAT               
+ CH3C2H  = c-C3H3+ + H       + E                             CROSS_CH3C2H=C3H3++H+E_LORES1.DAT               
+ CH3C2H  = l-C3H2+ + H2      + E                             CROSS_CH3C2H=C3H2++H2+E_LORES1.DAT              
+ CH3C2H  = c-C3H2+ + H2      + E                             CROSS_CH3C2H=C3H2++H2+E_LORES1.DAT              
+ CH3C2H  = C3H+    + H2      + H                             CROSS_CH3C2H=C3H++H2+H_LORES1.DAT               
+ 1-C4H6  = 1-C4H6+ + E                                       CROSS_1-C4H6=1-C4H6++E_LORES1.DAT               
+ N       = N+      + E                                       CROSS_N=N++E_LORES1.DAT                         
+ N(2D)   = N+      + E                                       CROSS_N_2D_=N++E_LORES1.DAT                     
+ N(2P)   = N+      + E                                       CROSS_N_2P_=N++E_LORES1.DAT                     
+ N2      = N2+     + E                                       CROSS_N2=N2++E_LORES1.DAT                       
+ N2      =2N(2D)                                             CROSS_N2=N2D+N2D.DAT
+ N2      = N(2D)   + N                                       CROSS_N2=N2D+N.DAT
+ N2      = N+      + N       + E                             CROSS_N2=N++N.DAT                      
+ N2      = N+      + N(2D)   + E                             CROSS_N2=N++N2D.DAT                      
+ N2      = N2+     + E 20-40                                 CROSS_N2=N2++E_20-40_LORES1.DAT                 
+ N2      = N2+     + E 40-80                                 CROSS_N2=N2++E_40-80_LORES1.DAT                 
+ N2      = N2+     + E 80+                                   CROSS_N2=N2++E_80+_LORES1.DAT                 
+ NH3     = NH3+    + E                                       CROSS_NH3=NH3++E_LORES1.DAT                     
+ NH3     = NH2+    + H       + E                             CROSS_NH3=NH2++H+E_LORES1.DAT                   
+ NH3     = NH+     + H2      + E                             CROSS_NH3=NH++H2+E_LORES1.DAT                   
+ NH3     = N+      + H2      + H                             CROSS_NH3=N++H2+H_LORES1.DAT                    
+ NH3     = H+      + NH2     + E                             CROSS_NH3=H++NH2+E_LORES1.DAT                   
+ HCN     = HCN+    + E                                       CROSS_HCN=HCN++E_LORES1.DAT                     
+ HCN     = CN+     + H       + E                             CROSS_HCN=CN++H+E_LORES1.DAT                    
+ CH3CN   = CH3CN+  + E                                       CROSS_CH3CN=CH3CN++E_LORES1.DAT                 
+ CH3CN   = CH2CN+  + H       + E                             CROSS_CH3CN=CH2CN++H+E_LORES1.DAT               
+ CH3CN   = CHCN+   + H2      + E                             CROSS_CH3CN=CHCN++H2+E_LORES1.DAT               
+ CH3CN   = CH2+    + HCN     + E                             CROSS_CH3CN=CH2++HCN+E_LORES1.DAT               
+ CH3CN   = CH3+    + CN      + E                             CROSS_CH3CN=CH3++CN+E_LORES1.DAT                
+ CH3CN   = CH2N+   + CH      + E                             CROSS_CH3CN=CH2N++CH+E_LORES1.DAT               
+ HC3N    = HC3N+   + E                                       CROSS_HC3N=HC3N++E_LORES1.DAT                   
+ HC3N    = C2H+    + CN      + E                             CROSS_HC3N=C2H++CN+E_LORES1.DAT                 
+ C2N2    = C2N2+   + E                                       CROSS_C2N2=C2N2++E_LORES1.DAT                   
+ O       = O                                                 CROSS_O=O_LORES1.DAT                            
+ O       = O+      + E       + M                             CROSS_O=O++E+M_LORES1.DAT                       
+ O       = O+      + E                                       CROSS_O=O++E_LORES1.DAT                         
+ O       = O+(2D)  + E                                       CROSS_O=O+_2D_+E_LORES1.DAT                     
+ O       = O+(2P)  + E                                       CROSS_O=O+_2P_+E_LORES1.DAT                     
+ O2      = O2+     + E                                       CROSS_O2=O2++E_LORES1.DAT                       
+ O2      = O+      + O       + E                             CROSS_O2=O++O+E_LORES1.DAT                      
+ H2O     = H2O+    + E                                       CROSS_H2O=H2O++E_LORES1.DAT                     
+ H2O     = H+      + OH      + E                             CROSS_H2O=H++OH+E_LORES1.DAT                    
+ H2O     = H       + OH+     + E                             CROSS_H2O=H+OH++E_LORES1.DAT                    
+ H2O     = H2      + O+      + E                             CROSS_H2O=H2+O++E_LORES1.DAT                    
+ CO      = CO+     + E                                       CROSS_CO=CO++E_LORES1.DAT                       
+ CO      = C+      + O       + E                             CROSS_CO=C++O+E_LORES1.DAT                      
+ CO      = C       + O+      + E                             CROSS_CO=C+O++E_LORES1.DAT                      
+ CO      = CO++    +2E                                       CROSS_CO=CO+++2E_LORES1.DAT                     
+ CO      = C++     + O       +2E                             CROSS_CO=C+++O+2E_LORES1.DAT                    
+ CO      = C       + O++     +2E                             CROSS_CO=C+O+++2E_LORES1.DAT                    
+ CO2     = CO2+    + E                                       CROSS_CO2=CO2++E_LORES1.DAT                     
+ CO2     = CO+     + O       + E                             CROSS_CO2=CO++O+E_LORES1.DAT                    
+ CO2     = CO      + O+      + E                             CROSS_CO2=CO+O++E_LORES1.DAT                    
+ CO2     = C+      +2O       + E                             CROSS_CO2=C++2O+E_LORES1.DAT                    
+ CO2     = CO2++   +2E                                       CROSS_CO2=CO2+++2E_LORES1.DAT                   
+ H2CO    = H2CO+   + E                                       CROSS_H2CO=H2CO++E_LORES1.DAT                   
+ H2CO    = HCO+    + H       + E                             CROSS_H2CO=HCO++H+E_LORES1.DAT                  
+ H2CO    = CO      + H2+     + E                             CROSS_H2CO=CO+H2++E_LORES1.DAT                  
+ H2CO    = CO      + H+      + H                             CROSS_H2CO=CO+H++H_LORES1.DAT                   
+ CH3OH   = CH3OH+  + E                                       CROSS_CH3OH=CH3OH++E_LORES1.DAT                 
+ CH3OH   = H2COH+  + H       + E                             CROSS_CH3OH=H2COH++H+E_LORES1.DAT               
+ CH3OH   = H2CO+   + H2      + E                             CROSS_CH3OH=H2CO++H2+E_LORES1.DAT               
+ CH3OH   = HCO+    + H2      + H                             CROSS_CH3OH=HCO++H2+H_LORES1.DAT                
+ CH3OH   = CH3+    + OH      + E                             CROSS_CH3OH=CH3++OH+E_LORES1.DAT                
+ CH3OH   = CH2+    + H2O     + E                             CROSS_CH3OH=CH2++H2O+E_LORES1.DAT               
+ S       = S+      + E                                       CROSS_S=S++E_LORES1.DAT                         
+ SO      = SO+     + E                                       CROSS_SO=SO++E_LORES1.DAT                       
+ SO      = S+      + O       + E                             CROSS_SO=S++O+E_LORES1.DAT                      
+ SO      = S       + O+      + E                             CROSS_SO=S+O++E_LORES1.DAT                      
+ SO2     = SO2+    + E                                       CROSS_SO2=SO2++E_LORES1.DAT                     
+ SO2     = SO+     + O       + E                             CROSS_SO2=SO++O+E_LORES1.DAT                    
+ SO2     = S+      + O2      + E                             CROSS_SO2=S++O2+E_LORES1.DAT                    
+ SO2     = O+      + SO      + E                             CROSS_SO2=O++SO+E_LORES1.DAT                    
+ SO2     = SO++    + O       +2E                             CROSS_SO2=SO+++O+2E_LORES1.DAT                  
+ S2O     = S2O+    + E                                       CROSS_S2O=S2O++E_LORES1.DAT                     
+ S2O     = SO+     + S       + E                             CROSS_S2O=SO++S+E_LORES1.DAT                    
+ CL      = CL+     + E                                       CROSS_CL=CL++E_LORES1.DAT                       
+ HCL     = HCL+    + E                                       CROSS_HCL=HCL++E_LORES1.DAT                     
+ HCL     = H       + CL+     + E                             CROSS_HCL=H+CL++E_LORES1.DAT                    
+ HCL     = H+      + CL      + E                             CROSS_HCL=H++CL+E_LORES1.DAT                    
+ LI      = LI+     + E                                       CROSS_LI=LI++E_LORES1.DAT                       
+ NA      = NA+     + E                                       CROSS_NA=NA++E_LORES1.DAT                       
+ AL      = AL+     + E                                       CROSS_AL=AL++E_LORES1.DAT                       
+ P       = P+      + E                                       CROSS_P=P++E_LORES1.DAT                         
+ K       = K+      + E                                       CROSS_K=K++E_LORES1.DAT                         
+ TI      = TI+     + E                                       CROSS_TI=TI++E_LORES1.DAT                       
+ MN      = MN+     + E                                       CROSS_MN=MN++E_LORES1.DAT                       
+ RB      = RB+     + E                                       CROSS_RB=RB++E_LORES1.DAT                       
+ M       = RAYEARTH                                          CROSS_M=RAYEARTH_LORES1.DAT.ray                     
+ VSTRDUST= VSTRDUST                                          CROSS_VSTRDUST=VSTRDUST_LORES1.DAT.1e-8            
+ M       = RAYCO2                                            CROSS_M=RAYCO2_LORES1.DAT                       
+ MARSDUST= MARSDUST                                          CROSS_MARSDUST=MARSDUST_LORES1.DAT              
+ DUST    = DUST                                              CROSS_DUST=DUST_LORES1.DAT                      
+ H2CCO   = H2CCO                                             CROSS_H2CCO=H2CCO_LORES1.DAT                    
+ H2CCO   = (1)CH2  + CO                                      CROSS_H2CCO=_1_CH2+CO_LORES1.DAT                
+ CH3CHO  = CH3CHO                                            CROSS_CH3CHO=CH3CHO_LORES1.DAT                  
+ CH3CHO  = CH4     + CO                                      CROSS_CH3CHO=CH4+CO_LORES1.DAT                  
+ CH3CHO  = CH3     + HCO                                     CROSS_CH3CHO=CH3+HCO_LORES1.DAT                 
+ CH3CHO  = CH3CO   + H                                       CROSS_CH3CHO=CH3CO+H_LORES1.DAT                 
+ C6H6    = C6H6                                              CROSS_C6H6=C6H6_LORES1.DAT                      
+ C6H6    = C6H5    + H                                       CROSS_C6H6=C6H5+H_LORES1.DAT                      
+ C6H6    = C5H3    + CH3                                     CROSS_C6H6=C5H3+CH3_LORES1.DAT                      
+ C6H6    = H       + PROD                                    CROSS_C6H6=H+PROD_LORES1.DAT                    
+ C6H6    = C4H2    + C2H4                                    CROSS_C6H6=C4H2+C2H4_LORES1.DAT                 
+ C6H6    =2C3H3                                              CROSS_C6H6=2C3H3_LORES1.DAT                     
+ C6H6    =3C2H2                                              CROSS_C6H6=3C2H2_LORES1.DAT                     
+ C2H4S   = C2H4S                                             CROSS_C2H4S=C2H4S_LORES1.DAT                    
+ C2H4S   = C2H4    + S(1D)                                   CROSS_C2H4S=C2H4+S_1D__LORES1.DAT               
+ C3H6S   = C3H6S                                             CROSS_C3H6S=C3H6S_LORES1.DAT                    
+ CH3SH   = CH3SH                                             CROSS_CH3SH=CH3SH_LORES1.DAT
+ CDUST   = CDUST                                             CROSS_CDUST=CDUST_LORES1.DAT                    
+ aN2     = aN2                                               CROSS_N2=N2_LORES1.DAT                          
+ aN2     =2aN                                                CROSS_N2=2N_LORES1.DAT                          
+ HCaN    = HCaN                                              CROSS_HCN=HCN_LORES1.DAT                        
+ HCaN    = H       + CaN                                     CROSS_HCN=H+CN_LORES1.DAT                       
+ HC3aN   = HC3aN                                             CROSS_HC3N=HC3N_LORES1.DAT                      
+ HC3aN   = C2H     + CaN                                     CROSS_HC3N=C2H+CN_LORES1.DAT                    
+ HC3aN   = H       + C3aN                                    CROSS_HC3N=H+C3N_LORES1.DAT                     
+ C2aN2   = C2aN2                                             CROSS_C2N2=C2N2_LORES1.DAT                      
+ C2aN2   =2CaN                                               CROSS_C2N2=2CN_LORES1.DAT                       
+ CH3CaN  = CH3CaN                                            CROSS_CH3CN=CH3CN_LORES1.DAT                    
+ CH3CaN  = CH3     + CaN                                     CROSS_CH3CN=CH3+CN_LORES1.DAT                   
+ CH3CaN  = H       + CH2CaN                                  CROSS_CH3CN=H+CH2CN_LORES1.DAT                  
+ C4aN2   = C3aN    + CaN                                     CROSS_C4N2=C3N+CN_LORES1.DAT                    
+ H3+     = H2      + H+                                      CROSS_H3+=H3+_XSCN_LORES_001.DAT               
+ H2+     = H+      + H                                       CROSS_H2+=H2+_XSCN_LORES_001.DAT
+ NH+     = N       + H+                                      CROSS_NH+=NH+_XSCN_LORES_001.DAT
+ C2+     = C+      + C                                       CROSS_C2+=C2+_XSCN_LORES_001.DAT
+ JDUST   = JDUST                                             CROSS_DUST=DUST_LORES1.DAT 
+ M       = RAYEAR                                            CROSS_M=RAYEARTH_LORES1.DAT.ray                     

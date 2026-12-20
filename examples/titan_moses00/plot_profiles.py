@@ -1,0 +1,147 @@
+"""Plot the eight Titan profiles alongside the Cassini and Huygens data."""
+
+import csv
+from pathlib import Path
+
+import matplotlib
+import numpy as np
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.ticker import LogLocator
+
+HERE = Path(__file__).resolve().parent
+OBS = HERE / "data/observations"
+SPECIES = ("CH4", "C2H2", "C2H4", "C2H6", "C3H8", "C4H2", "HCN", "HC3N")
+
+
+def load_cirs(species):
+    path = OBS / "Titan_CIRS_Vinatier09" / "3.5" / species
+    rows = [line.split() for line in path.read_text().splitlines()]
+    data = np.array(
+        [r for r in rows if len(r) == 6 and r[0].replace(".", "").isdigit()],
+        dtype=float,
+    )
+    return data[:, 0], data[:, 3], data[:, 4], data[:, 5]
+
+
+def load_inms_ch4():
+    """Bin CH4 / (N2 + CH4 + H2) in 75 km intervals as in UM-TITAN."""
+    alt, mr = [], []
+    with (OBS / "INMS_CH4_Magee2009.csv").open(newline="") as f:
+        rows = csv.reader(f)
+        next(rows)
+        for row in rows:
+            try:
+                z, n2, ch4, h2 = (float(row[i]) for i in (2, 3, 5, 7))
+            except (ValueError, IndexError):
+                continue
+            total = n2 + ch4 + h2
+            if total > 0 and 950 < z < 1500:
+                alt.append(z)
+                mr.append(ch4 / total)
+    alt, mr = np.array(alt), np.array(mr)
+    bins = []
+    for lo in range(950, 1500, 75):
+        values = mr[(alt >= lo) & (alt < lo + 75)]
+        if len(values) > 5:
+            bins.append((lo + 37.5, np.median(values), values.std()))
+    return np.array(bins).T
+
+
+def plot(output):
+    with np.load(output / "profiles.npz") as d:
+        names = d["species"].tolist()
+        z = d["altitude_km"]
+        kb = d["c_kb"] / d["density"][:, None]
+        kt = d["c_kintera"] / d["density"][:, None]
+
+    fig, axes = plt.subplots(2, 4, figsize=(15.5, 8.6), sharey=True)
+    legend = {}
+    for ax, sp in zip(axes.flat, SPECIES):
+        if sp == "CH4":
+            ax.fill_betweenx(
+                [90, 140],
+                1.39e-2,
+                1.57e-2,
+                color="#28814b",
+                alpha=0.5,
+                label="Huygens GCMS (Niemann et al. 2010)",
+            )
+            alt, q, err = load_inms_ch4()
+            ax.errorbar(
+                q,
+                alt,
+                xerr=err,
+                fmt="^",
+                color="#7750a0",
+                ms=5,
+                lw=1,
+                capsize=2,
+                label="Cassini INMS (Magee et al. 2009)",
+            )
+        else:
+            alt, q, low, high = load_cirs(sp)
+            ax.fill_betweenx(
+                alt,
+                low,
+                high,
+                color="0.65",
+                alpha=0.55,
+                lw=0,
+                label="Cassini CIRS (Vinatier et al. 2009)",
+            )
+            ax.plot(q, alt, "-", color="0.25", lw=1.3)
+
+        i = names.index(sp)
+        # Use the same common mask as the historical eight-panel comparison.
+        mask = (kb[:, i] > 1e-15) & (kt[:, i] > 0)
+        ax.plot(kb[mask, i], z[mask], color="#154a78", lw=2.3, label="KINETICS-base")
+        ax.plot(
+            kt[mask, i],
+            z[mask],
+            "o",
+            color="#cf3731",
+            ms=3.8,
+            mfc="none",
+            mew=1.1,
+            label="Kintera",
+        )
+        ax.set_xscale("log")
+        ax.xaxis.set_major_locator(LogLocator(numticks=7))
+        ax.set_title("".join(f"$_{s}$" if s.isdigit() else s for s in sp), fontsize=14)
+        ax.set_xlabel("Mixing ratio")
+        ax.grid(alpha=0.24, which="major")
+        ax.set_ylim(60, 1450)
+        handles, labels = ax.get_legend_handles_labels()
+        legend.update(zip(labels, handles))
+
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Altitude (km)")
+    keys = sorted(legend, key=lambda label: not label.startswith("K"))
+    fig.legend(
+        [legend[k] for k in keys],
+        keys,
+        loc="lower center",
+        ncol=5,
+        fontsize=10,
+        frameon=False,
+        bbox_to_anchor=(0.5, 0.005),
+    )
+    fig.suptitle(
+        "Titan atmospheric composition after 60 steps with the moses00 network",
+        fontsize=16,
+    )
+    fig.tight_layout(rect=(0, 0.045, 1, 0.99))
+    for ext in ("png", "pdf"):
+        fig.savefig(output / f"fig_titan_ss_match.{ext}", dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Wrote the comparison figure to {output}")
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, default=HERE / "output")
+    plot(parser.parse_args().output_dir)

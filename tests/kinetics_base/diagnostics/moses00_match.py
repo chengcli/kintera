@@ -5,7 +5,7 @@ H2O, CO, CO2, HCN photolysis active). Includes nitrogen chemistry (HCN,
 HC3N, CH3CN, NH, ...) and methanol/H2O/CO oxygen chemistry that the
 Stage 1 moses05.C2 toy didn't have.
 
-See [[project-titan-simplify-workflow]] for the recipe this follows.
+For the pinned comparison, run examples/titan_moses00/run_moses00.py.
 
 Compared to Stage 1 (moses05.C2 / 15 species):
 - N2 is in the fixed species list (id=67), so N2 opacity is native and we
@@ -28,9 +28,8 @@ import kintera as kt
 
 torch.set_default_dtype(torch.float64)
 
-EX_DIR = Path(
-    "/home/sam2/dev/kintera/tests/kinetics_base/diagnostics/KINETICS-base-compare/examples/titan_moses00"
-)
+DATA = Path(__file__).resolve().parents[3] / "examples/titan_moses00/data"
+EX_DIR = DATA / "model"
 PUN_PATH = EX_DIR / "kindata" / "kindata.titan.moses00.pun"
 ATM_PATH = EX_DIR / "atm" / "atm.titan.moses00.kt.inp"
 BC_PATH = EX_DIR / "boundary" / "boundary.moses00.inp"
@@ -39,9 +38,7 @@ REF_PATH = EX_DIR / "case" / "fort.7.kt"  # KB converged SS (fort.50 was a per-s
 
 # Cheng provides photolysis cross-sections + catalog; moses00 paper uses
 # its own flux2atmos.inp (Ly-α differs from Cheng's flare flux).
-CHENG_DIR = Path(
-    "/home/sam2/dev/kintera/tests/kinetics_base/diagnostics/KINETICS-base-compare/examples/titan"
-)
+CHENG_DIR = DATA / "photolysis"
 PHOTO_CATALOG = CHENG_DIR / "Cheng_catalog_v4.dat"
 CROSS_DIR = CHENG_DIR / "Cheng_cross"
 FLUX_PATH = EX_DIR / "flux2atmos.inp"
@@ -170,20 +167,20 @@ def main() -> int:
     # didn't actually populate). Without pinning, BE steps let them drift
     # (H2O grew from 0 to 7e+16 at L20 in initial test — Newton-step
     # auto-catalysis from any tiny coupling). Pin them to their initial
-    # (fort.50-injected) values.
+    # (fort.7.kt-injected) values.
     def _apply_pins(new_conc):
         return kt.apply_kinetics_base_titan_boundary_pins(new_conc, ts)
     def _apply_dirichlet(system, rhs):
         return kt.apply_kinetics_base_titan_dirichlet_rows(system, rhs, ts)
 
-    # Load reference fort.50
+    # Load reference fort.7.kt
     ref = kt.parse_kinetics_base_atmosphere(str(REF_PATH))
     print()
-    print(f"[reference] fort.50.kt.v2: {len(ref.species_profiles)} species, "
+    print(f"[reference] fort.7.kt: {len(ref.species_profiles)} species, "
           f"{len(ref.altitude)} levels")
 
     print()
-    print("[inject] overwriting concentration with fort.50 reference")
+    print("[inject] overwriting concentration with fort.7.kt reference")
     ts.state.concentration = inject_reference_state(ts, ref)
     ts.concentration = ts.state.concentration
 
@@ -200,7 +197,7 @@ def main() -> int:
 
     # Frozen tendency check
     print()
-    print("[tendency] computing dc/dt at fort.50 reference state")
+    print("[tendency] computing dc/dt at fort.7.kt reference state")
     lin = kt.build_source_linearization(ts.state, atm_sources)
     tend = lin.tendency
     c = ts.state.concentration
@@ -290,13 +287,13 @@ def main() -> int:
                 print(f"  step {step+1:3d} dt={dt:.2e}: median |Δ|/|c| = {med:.2e}, max = {mx:.2e}")
     c_after = c_current
 
-    # Compare SS to fort.50 at key layers, for a subset of species
+    # Compare SS to fort.7.kt at key layers, for a subset of species
     print()
     REPORT_SPECIES = ["H", "H2", "CH4", "C2H2", "C2H4", "C2H6", "CH3", "C2H5",
                       "C2H", "C2", "C", "CH",
                       "HCN", "HC3N", "CH3CN", "C2N2", "N", "CN", "NH",
                       "H2O", "CO", "CO2", "CH3OH"]
-    print(f"{'Species':<10}  fort.50 (KB)              kintera SS              ratio kt/KB")
+    print(f"{'Species':<10}  fort.7  (KB)              kintera SS              ratio kt/KB")
     print(f"{'':<10}  {'L20':>11} {'L40':>11} {'L60':>11}  "
           f"{'L20':>11} {'L40':>11} {'L60':>11}  {'L20':>6} {'L40':>6} {'L60':>6}")
     for sp in REPORT_SPECIES:

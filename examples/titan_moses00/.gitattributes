@@ -1,0 +1,2 @@
+# Keep the original fixed-width records and spacecraft data byte-for-byte.
+data/** -text whitespace=-blank-at-eol,-blank-at-eof linguist-vendored

@@ -4,9 +4,9 @@ repos:
     hooks:
       - id: requirements-txt-fixer
       - id: trailing-whitespace
-        exclude: ^(data|patches)/.*$
+        exclude: ^(data|patches|examples/titan_moses00/data)/.*$
       - id: end-of-file-fixer
-        exclude: ^(data|patches)/.*$
+        exclude: ^(data|patches|examples/titan_moses00/data)/.*$
       - id: check-yaml
         exclude: ^data/
 
