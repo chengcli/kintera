@@ -42,6 +42,7 @@ def kinetics_base_concentration_from_profile(
     boundary_path: str | Path | None = None,
     pun_metadata: dict[str, Any] | None = None,
     fixed_species: set[str] | None = None,
+    cheng_cold_trap: bool = True,
 ) -> tuple[torch.Tensor, dict[str, str]]:
     concentration = kinetics_base_profile_tensor(profile, species)
     density = torch.tensor(profile.density).view(-1, 1)
@@ -67,26 +68,16 @@ def kinetics_base_concentration_from_profile(
             concentration, conversion, density[:, 0], species, boundary_path
         )
 
-    # Apply KINETICS-base __CHENG cold trap: CH4 at and below level 24
-    # (0-indexed 23) is pinned to the prepared atmosphere/boundary values.
-    # This must come after boundary_path processing so the CH4 pin metadata
-    # survives the surface boundary conversion.
-    #
-    # Pass the atm-file mixing-ratio profile so the cold trap can restore
-    # CH4 below the trap. The bc_save lower BC for CH4 (mixing-ratio
-    # 4e-4) is incorrect — KB uses the atm-file value (4e-3). Restoring
-    # from the profile fixes the off-by-10× initial CH4 at lev 0–22.
-    profile_values: dict[str, torch.Tensor] = {}
-    for j, name in enumerate(species):
-        if name.lower() == "ch4":
-            # Use raw profile (mixing ratio) values, not the density-multiplied
-            # tensor that's already been modified by the lower-BC pass.
-            raw = kinetics_base_profile_tensor(profile, [name])[:, 0]
-            profile_values[name] = raw
-            break
-    _apply_cheng_cold_trap_boundaries(
-        concentration, conversion, density[:, 0], species, profile_values=profile_values
-    )
+    # Cheng runs hold the prepared methane profile. In neutral moses00
+    # the lower mixing ratio and upper escape velocity apply instead.
+    if cheng_cold_trap:
+        profile_values = {
+            name: kinetics_base_profile_tensor(profile, [name])[:, 0]
+            for name in species if name.lower() == "ch4"
+        }
+        _apply_cheng_cold_trap_boundaries(
+            concentration, conversion, density[:, 0], species, profile_values=profile_values
+        )
 
     zero_density = density[:, 0] == 0
     if torch.any(zero_density):
@@ -103,7 +94,10 @@ def build_kinetics_base_titan_state(
     pun_path: str | Path | None = None,
     pun_metadata: dict[str, Any] | None = None,
     faces_km: list[float] | None = None,
+    cheng_cold_trap: bool = True,
+    coeff1_grid: bool = False,
 ) -> KBTitanState:
+    """Optionally keep KB sample heights and half-width end cells for COEFF1."""
     if isinstance(atmosphere, (str, Path)):
         atmosphere = parse_kinetics_base_atmosphere(str(atmosphere))
 
@@ -124,10 +118,19 @@ def build_kinetics_base_titan_state(
         boundary_path=boundary_path,
         pun_metadata=pun_metadata,
         fixed_species=fixed_set,
+        cheng_cold_trap=cheng_cold_trap,
     )
     concentration = concentration_2d.view(1, len(atmosphere.altitude), len(selected_species))
+    faces = altitude_faces_from_kinetics_base_centers_km(atmosphere.altitude, faces_km)
+    nodes = None
+    if coeff1_grid:
+        if faces_km is not None:
+            raise ValueError("coeff1_grid derives faces from the KB sampling heights")
+        nodes = torch.tensor(atmosphere.altitude) * 1.0e5
+        faces[0], faces[-1] = nodes[0], nodes[-1]
     state = AtmState2D(
-        x1f=altitude_faces_from_kinetics_base_centers_km(atmosphere.altitude, faces_km),
+        x1f=faces,
+        x1v=nodes,
         x2f=torch.tensor([0.0, 1.0]),
         temperature=torch.tensor(atmosphere.temperature).view(1, -1),
         pressure=torch.tensor(atmosphere.pressure).view(1, -1),
@@ -202,16 +205,14 @@ def _titan_pin_specs(titan_state: KBTitanState) -> list:
     """Build the list of :class:`BoundaryPinSpec` describing KB Titan's
     boundary semantics.
 
-    Four pin sources:
+    Three pin sources:
 
     1. **Fixed species** (KB ``NFIX``: ``JDUST``, ``N2``, ``E``, ``PROD``,
        ``U``, ``RAYEAR``, ``SGA``, ``M``). All levels pinned to the initial
        concentration.
     2. **Lower-boundary mixing-ratio / deposition species** (KB ``type=5``
        and ``type=2`` lower BC). Lev 0 pinned.
-    3. **Upper-boundary escape species** (KB ``type=2`` positive upper BC).
-       Last real lev pinned to 0 (escape sink).
-    4. **Cheng cold-trap species** (CH4 in the Cheng branch). All levels
+    3. **Cheng cold-trap species** (CH4 in the Cheng branch). All levels
        pinned to the atm-file profile (G19+G26).
     """
     from ...atm2d.pins import BoundaryPinSpec

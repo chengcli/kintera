@@ -177,7 +177,8 @@ def build_binary_diffusion_matrix(
         tmid_safe = torch.where(
             tmid > 0, tmid, torch.ones_like(tmid)
         ).unsqueeze(-1)
-        gravity_term = gravity_term * (state.gravity / (tmid_safe * gas_constant))
+        g = state.gravity_x1f[1:-1].view(1, -1, 1)
+        gravity_term = gravity_term * (g / (tmid_safe * gas_constant))
         gravity_term = torch.where(
             (tmid > 0).unsqueeze(-1).expand_as(gravity_term),
             gravity_term,
@@ -228,7 +229,7 @@ def build_transport_matrix(
             gas_constant=gas_constant,
             species_diffusion_scale=species_diffusion_scale,
             boundary_conditions=None, density=density,
-            hybrid=(resolved_form == "mr_hybrid"),
+            hybrid=(resolved_form == "mr_hybrid"), include_gravity=include_gravity,
         )
         return _apply_boundary_conditions(state, transport, boundary_conditions)
 
@@ -278,6 +279,7 @@ def build_kb_exponential_vertical_matrix(
     boundary_conditions: SpeciesBoundaryConditions2D | None = None,
     density: torch.Tensor | None = None,
     hybrid: bool = False,
+    include_gravity: bool = True,
 ) -> SparseSystemMatrix:
     """KB upwinded exponential differencing for combined eddy + molecular
     vertical transport.
@@ -286,7 +288,8 @@ def build_kb_exponential_vertical_matrix(
     to the centered mr-form diffusion + centered gravity assembly while
     only light species use the exp factors. This avoids the pure-mol
     equilibrium drainage that collapses heavy species at L80+ in pure
-    mr_exp.
+    mr_exp. With gravity disabled, both schemes diffuse mixing ratios
+    when density is supplied, otherwise concentrations.
     """
     rows: list[torch.Tensor] = []
     cols: list[torch.Tensor] = []
@@ -297,7 +300,7 @@ def build_kb_exponential_vertical_matrix(
         rows, cols, vals, state, kzz_x1f[:, 1:-1],
         binary_diffusion, molecular_weights,
         gas_constant=gas_constant, species_scale=species_scale,
-        hybrid=hybrid, density=density,
+        hybrid=hybrid, density=density, include_gravity=include_gravity,
     )
     matrix = _matrix_from_triplets(rows, cols, vals, state)
     matrix = _apply_boundary_conditions(state, matrix, None)
@@ -324,6 +327,7 @@ def _assemble_vertical_kb_exponential(
     gas_constant: float,
     species_scale: torch.Tensor,
     hybrid: bool = False,
+    include_gravity: bool = True,
     density: torch.Tensor | None = None,
 ) -> None:
     """KB upwinded exponential differencing for combined eddy + molecular
@@ -355,33 +359,45 @@ def _assemble_vertical_kb_exponential(
         raise ValueError("species_scale must have shape (nspecies,)")
 
     T = state.temperature.to(dtype=dtype, device=device)
-    g = float(state.gravity)
+    gravity = state.gravity_x1f[1:-1]
     R = float(gas_constant)
     x = _mole_fraction(state.concentration)
 
     binary_diag = torch.diagonal(binary_diffusion, dim1=-2, dim2=-1)
     SS_CLAMP = 50.0
 
-    if hybrid:
-        if density is not None:
-            n_tot = density.to(dtype=dtype, device=device)
-        else:
-            n_tot = state.concentration.sum(dim=-1).to(dtype=dtype, device=device)
-    else:
-        n_tot = torch.zeros((state.ncol, state.nlyr), dtype=dtype, device=device)
+    if density is not None:
+        _, n_tot = _face_density_z(density.to(state.concentration), state)
+    elif hybrid:
+        n_tot = state.concentration.sum(dim=-1)
 
     for icol in range(state.ncol):
         for ilev in range(state.nlyr - 1):
             T_face = 0.5 * (T[icol, ilev] + T[icol, ilev + 1])
             if not (T_face > 0):
                 continue
+            d_mol_face = 0.5 * (binary_diag[icol, ilev] + binary_diag[icol, ilev + 1])
+            d_eddy_face = float(kzz_face[icol, ilev])
+            d_total = d_eddy_face + d_mol_face
+            g = float(gravity[ilev]) if include_gravity else 0.0
+            if g == 0:
+                block = torch.diag(d_total * scale)
+                left = right = block
+                if density is not None:
+                    nL, nR = n_tot[icol, ilev:ilev + 2]
+                    if not (nL > 0 and nR > 0):
+                        continue
+                    nf = 0.5 * (nL + nR)
+                    left, right = (nf / nL) * block, (nf / nR) * block
+                _add_two_cell_block(
+                    rows, cols, vals, state, icol, ilev, icol, ilev + 1, block,
+                    axis="z", left_col_block=left, right_col_block=right,
+                )
+                continue
             x_face = 0.5 * (x[icol, ilev] + x[icol, ilev + 1])
             m_atm = float((x_face * masses).sum())
             if not (m_atm > 0):
                 continue
-            d_mol_face = 0.5 * (binary_diag[icol, ilev] + binary_diag[icol, ilev + 1])
-            d_eddy_face = float(kzz_face[icol, ilev])
-            d_total = d_eddy_face + d_mol_face
             zmm = masses / m_atm
             denom = d_eddy_face + d_mol_face * zmm
             scale_atm = R * float(T_face) / (m_atm * g)
