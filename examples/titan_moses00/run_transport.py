@@ -1,4 +1,4 @@
-"""Compare neutral COEFF1 transport with the supplied moses00 KB solution."""
+"""Run Titan COEFF1 transport with optional ion chemistry and UV perturbations."""
 
 import argparse
 import csv
@@ -111,8 +111,36 @@ def radial_control(output):
     report(output, ts.species, initial, final, np.arange(91))
 
 
+SPECTRA = ("base", "euv", "lya", "fuv", "all")
+
+
+def scale_spectrum(core, spectrum):
+    """Apply the band perturbations to the incident flux, in Angstroms."""
+    if spectrum not in SPECTRA:
+        raise ValueError(f"Unknown spectrum {spectrum}")
+    params = core._photo_meta[0].parameters
+    wave = np.asarray(params["wavelengths"])
+    flux = np.array(params["flux"])
+    if spectrum in ("euv", "all"):
+        flux[wave < 1000] *= 6
+    if spectrum in ("lya", "all"):
+        flux[(wave >= 1200) & (wave <= 1230)] *= 2.9
+    if spectrum in ("fuv", "all"):
+        flux[(wave >= 1500) & (wave <= 2100)] *= 1.25
+    for t in core._photo_meta:
+        t.parameters["flux"] = flux.tolist()
+
+
 def run(
-    output, *, pin_ch4=False, substeps=1, single=False, extra_steps=0, radial=False
+    output,
+    *,
+    pin_ch4=False,
+    substeps=1,
+    single=False,
+    extra_steps=0,
+    radial=False,
+    ions=False,
+    spectrum="base",
 ):
     if substeps < 1 or extra_steps < 0:
         raise ValueError("Require substeps >= 1 and extra_steps >= 0")
@@ -123,11 +151,30 @@ def run(
     )
     output.mkdir(parents=True, exist_ok=True)
     if radial:
-        if pin_ch4 or substeps != 1 or single or extra_steps:
+        if (
+            pin_ch4
+            or substeps != 1
+            or single
+            or extra_steps
+            or ions
+            or spectrum != "base"
+        ):
             raise ValueError("The radial control always uses the historical settings")
         return radial_control(output)
     ts, initial, sources, boundaries = active_case(pin_ch4)
     state = ts.state
+    scale_spectrum(sources[0], spectrum)
+    ion = None
+    if ions:
+        from ions import IonColumn
+
+        if single:
+            raise ValueError("Ion chemistry requires a converged nonlinear solve")
+        ion = IonColumn(ts, sources[0])
+        print(
+            f"{len(ion.names)} cations, {len(ion.xs)} photo and {ion.k.shape[-1]} binary channels",
+            flush=True,
+        )
     masses = moses_masses(ts.species)
     mask, _ = kinetics_base_titan_boundary_pin_mask(ts)
     levels = np.arange(FIRST, 91)
@@ -142,11 +189,15 @@ def run(
     min_fraction = 0.0
     for step, dt in enumerate(steps, start=1):
         c0 = state.concentration
+        if ion is not None:
+            ion_start = ion.density
         for iteration in range(1, 17):
             op = build_titan_coeff1(
                 ts, masses, radius_cm=RADIUS_CM, boundaries=boundaries
             )
             chem = kt.build_source_linearization(state, sources)
+            if ion is not None:
+                chem, response = ion.eliminate(state, chem, float(dt), ion_start)
             current = state.concentration
             correction = op.correction(float(dt), c0, current, chem, ts.density, mask)
             trial = current + correction
@@ -155,6 +206,9 @@ def run(
             new = trial.clamp_min(0)
             scale = torch.maximum(new, current) + ts.density.unsqueeze(-1) * 1e-18
             change = float(((new - current).abs() / scale).max())
+            if ion is not None:
+                ion_change, ion_min = ion.update(response, new - current)
+                change = max(change, ion_change)
             state.concentration = new
             if single or change < 1e-6:
                 break
@@ -162,6 +216,8 @@ def run(
             raise RuntimeError(
                 f"Step {step} failed to converge, scaled update {change:g}"
             )
+        if ion is not None and ion_min < -1e-12:
+            raise FloatingPointError(f"Negative ion density {ion_min:g} at step {step}")
         minimum = float((trial / ts.density.unsqueeze(-1)).min())
         if minimum < -1e-18:
             raise FloatingPointError(
@@ -179,9 +235,20 @@ def run(
 
     op = build_titan_coeff1(ts, masses, radius_cm=RADIUS_CM, boundaries=boundaries)
     chem = kt.build_source_linearization(state, sources)
-    residual = op.residual(state.concentration, chem.tendency).masked_fill(
-        mask, torch.nan
-    )
+    tendency = chem.tendency
+    diagnostics = {}
+    if ion is not None:
+        coupled = ion.linearize(state)
+        tendency = tendency + coupled.tendency[..., : ion.n]
+        diagnostics = ion.profiles()
+        diagnostics["ion_benzene_net"] = coupled.tendency[
+            0, :, ts.species.index("C6H6")
+        ].numpy()
+        storage = (ion.density - ion_start).sum(-1) / dt
+        diagnostics["charge_budget_error"] = (storage - ion.pairs + ion.recombination)[
+            0
+        ].numpy()
+    residual = op.residual(state.concentration, tendency).masked_fill(mask, torch.nan)
     final = state.concentration[0].numpy()
     z = state.x1v.numpy() / 1e5
     np.savez_compressed(
@@ -199,6 +266,9 @@ def run(
         iterations=iterations,
         changes=changes,
         min_fraction=min_fraction,
+        spectrum=spectrum,
+        prod_source=tendency[0, :, ts.species.index("PROD")].numpy(),
+        **diagnostics,
     )
     print(
         f"Most negative mixing ratio before clipping at accepted steps: {min_fraction:.3g}"
@@ -255,6 +325,12 @@ if __name__ == "__main__":
         action="store_true",
         help="Change only gravity in the historical run",
     )
+    parser.add_argument(
+        "--ions",
+        action="store_true",
+        help="Couple local Cheng cations to the neutral column",
+    )
+    parser.add_argument("--spectrum", choices=SPECTRA, default="base")
     args = parser.parse_args()
     run(
         args.output_dir,
@@ -263,4 +339,6 @@ if __name__ == "__main__":
         single=args.single,
         extra_steps=args.extra_steps,
         radial=args.radial,
+        ions=args.ions,
+        spectrum=args.spectrum,
     )

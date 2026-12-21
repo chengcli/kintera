@@ -161,6 +161,18 @@ class CoreChemistrySource:
                 mult[..., c] = mult[..., c] * m
         return mult
 
+    def actinic_flux(self, state):
+        """Attenuated photon flux on the same grid used for neutral photolysis."""
+        if not self._photo_meta:
+            return None
+        conc = state.concentration
+        term = self._photo_meta[0]
+        flux = torch.tensor(term.parameters["flux"], dtype=conc.dtype)
+        return _kinetics_base_pyharp_actinic_flux(
+            term, self._state(state), conc, self.sp_idx, flux,
+            len(term.parameters["wavelengths"]), conc.dtype, conc.device,
+        )
+
     def linearize(self, state) -> "LocalSourceLinearization":
         conc = state.concentration
         T = state.temperature
@@ -204,12 +216,7 @@ class CoreChemistrySource:
         # ---- photolysis: J·parent source + Jacobian assembled by core PhotoChem ----
         if self._photochem is not None:
             tstate = self._state(state)
-            flux0 = torch.tensor(self._photo_meta[0].parameters["flux"], dtype=conc.dtype)
-            nwave = len(self._photo_meta[0].parameters["wavelengths"])
-            # attenuated actinic flux (shared opacity); Titan supplies it
-            Fatt = _kinetics_base_pyharp_actinic_flux(
-                self._photo_meta[0], tstate, conc, self.sp_idx, flux0, nwave,
-                conc.dtype, conc.device)
+            Fatt = self.actinic_flux(state)
             if Fatt is not None:
                 self._photochem.module("photolysis").update_xs_diss_stacked(T)
                 # core PhotoChem: rate_r = J_r · [parent_r]
