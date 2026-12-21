@@ -141,7 +141,13 @@ def run(
     radial=False,
     ions=False,
     spectrum="base",
+    haze=None,
+    ion_sticking=1.0,
 ):
+    if haze:
+        ions = True
+    if haze != "full" and ion_sticking != 1:
+        raise ValueError("Ion sticking requires --haze full")
     if substeps < 1 or extra_steps < 0:
         raise ValueError("Require substeps >= 1 and extra_steps >= 0")
     torch.set_default_dtype(torch.float64)
@@ -170,9 +176,9 @@ def run(
 
         if single:
             raise ValueError("Ion chemistry requires a converged nonlinear solve")
-        ion = IonColumn(ts, sources[0])
+        ion = IonColumn(ts, sources[0], haze=haze, sticking=ion_sticking)
         print(
-            f"{len(ion.names)} cations, {len(ion.xs)} photo and {ion.k.shape[-1]} binary channels",
+            f"{len(ion.names)} ions, {len(ion.xs)} photo and {ion.k.shape[-1]} binary channels",
             flush=True,
         )
     masses = moses_masses(ts.species)
@@ -187,6 +193,8 @@ def run(
     iterations = []
     changes = []
     min_fraction = 0.0
+    if haze:
+        history = []
     for step, dt in enumerate(steps, start=1):
         c0 = state.concentration
         if ion is not None:
@@ -218,6 +226,11 @@ def run(
             )
         if ion is not None and ion_min < -1e-12:
             raise FloatingPointError(f"Negative ion density {ion_min:g} at step {step}")
+        if haze:
+            if ion.electrons.min() < -1e-12:
+                raise FloatingPointError(f"Negative electron density at step {step}")
+            ion.linearize(state)
+            history.append(ion.haze.sources(state)[0].numpy())
         minimum = float((trial / ts.density.unsqueeze(-1)).min())
         if minimum < -1e-18:
             raise FloatingPointError(
@@ -244,7 +257,14 @@ def run(
         diagnostics["ion_benzene_net"] = coupled.tendency[
             0, :, ts.species.index("C6H6")
         ].numpy()
-        storage = (ion.density - ion_start).sum(-1) / dt
+        delta = (ion.density - ion_start) / dt
+        storage = delta[..., : ion.npos].sum(-1)
+        if haze:
+            diagnostics["haze_sources"] = np.stack(history)
+            diagnostics["electron_budget_error"] = (
+                (delta - coupled.tendency[..., ion.n :]) @ ion.charge
+            )[0].numpy()
+
         diagnostics["charge_budget_error"] = (storage - ion.pairs + ion.recombination)[
             0
         ].numpy()
@@ -331,6 +351,19 @@ if __name__ == "__main__":
         help="Couple local Cheng cations to the neutral column",
     )
     parser.add_argument("--spectrum", choices=SPECTRA, default="base")
+    from haze import MODES
+
+    parser.add_argument(
+        "--haze",
+        choices=MODES,
+        help="Enable terminal aerosol sinks and select the ion network",
+    )
+    parser.add_argument(
+        "--ion-sticking",
+        type=float,
+        default=1.0,
+        help="Fraction of C8+ ion pairs retained as particles",
+    )
     args = parser.parse_args()
     run(
         args.output_dir,
@@ -341,4 +374,6 @@ if __name__ == "__main__":
         radial=args.radial,
         ions=args.ions,
         spectrum=args.spectrum,
+        haze=args.haze,
+        ion_sticking=args.ion_sticking,
     )
