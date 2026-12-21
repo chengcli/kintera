@@ -54,6 +54,35 @@ void call_equilibrate_tp_cuda(at::TensorIterator &iter, int ngas,
   });
 }
 
+namespace {
+
+// The sample only chooses the execution strategy. A dense batch still
+// checks every cell in the ordinary solver. A sparse batch screens every
+// cell, including the sample, with exactly the same activity criterion.
+template <typename Predicate>
+__global__ void init_uv_queue(int* queue, int64_t n, Predicate needs_solve) {
+  int lane = threadIdx.x;
+  // Vary the sample position within each stratum to avoid always testing
+  // the same level in a tensor of repeated atmospheric columns.
+  int offset = (lane * 73 + 31) % 128;
+  int idx = ((128 * lane + offset) * n) / (128 * 128);
+  int active = __syncthreads_count(n >= 4096 && needs_solve(idx));
+  if (lane == 0) {
+    queue[0] = 0;               // number of packed indices
+    queue[1] = active >= 116;   // bypass packing at about 90% activity
+  }
+}
+
+struct UvIndex {
+  const int* queue;
+  __device__ int operator()(int idx) const {
+    if (!queue || queue[1]) return idx;
+    return idx < queue[0] ? queue[idx + 2] : -1;
+  }
+};
+
+}  // namespace
+
 void call_equilibrate_uv_cuda(at::TensorIterator &iter, int ngas,
                              at::Tensor const& stoich,
                              at::Tensor const& intEng_offset,
@@ -85,6 +114,68 @@ void call_equilibrate_uv_cuda(at::TensorIterator &iter, int ngas,
         uv_solver == 2
             ? equilibrate_uv_partition_space<scalar_t>(nspecies, nreaction)
             : equilibrate_uv_space<scalar_t>(nspecies, nreaction));
+    // Never bypass a partition solve or the normal input checks for an
+    // invalid state. Keep the work list on the current stream, including
+    // its length: no host readback or dynamic-shape allocation at replay.
+    at::Tensor queue;
+    int* selected = nullptr;
+    if (uv_solver == 0 && max_iter > 0 && nreaction > 0 && nspecies > 0 &&
+        iter.numel() >= 256 && iter.can_use_32bit_indexing()) {
+      queue = at::empty({iter.numel() + 2}, stoich.options().dtype(at::kInt));
+      selected = queue.data_ptr<int>();
+      std::array<char*, 7> data;
+      for (int i = 0; i < 7; ++i)
+        data[i] = reinterpret_cast<char*>(iter.data_ptr(i));
+      auto offsets = ::make_offset_calculator<7>(iter);
+      auto needs_solve = [=] __device__(int idx) {
+        auto off = offsets.get(idx);
+        auto conc = reinterpret_cast<scalar_t*>(data[2] + off[2]);
+        auto temp = *reinterpret_cast<scalar_t*>(data[3] + off[3]);
+        bool check = temp > 0. && isfinite(temp);
+        for (int i = 0; i < nspecies; ++i)
+          check &= conc[i] >= 0. && isfinite(conc[i]) &&
+                   cv_const_ptr[i] >= 0. && isfinite(cv_const_ptr[i]);
+
+        for (int j = 0; check && j < nreaction; ++j) {
+          scalar_t stoich_sum = 0.;
+          for (int i = 0; i < ngas; ++i)
+            stoich_sum -= stoich_ptr[i * nreaction + j];
+          scalar_t logsvp =
+              eval_logsvp(svp_kind_ptr[j], svp_params_ptr + j * KSVP_NPARAM,
+                          logsvp_ptrs[j], temp) -
+              stoich_sum * log(constants::Rgas * temp);
+          scalar_t sum, log_r;
+          check = isfinite(logsvp) &&
+                  !uv_row_active(conc, stoich_ptr, nspecies, nreaction, ngas,
+                                 j, logsvp, logsvp_eps, sum, log_r) &&
+                  isfinite(sum);
+        }
+        return !check;
+      };
+      init_uv_queue<<<1, 128, 0, at::cuda::getCurrentCUDAStream()>>>(
+          selected, iter.numel(), needs_solve);
+      C10_CUDA_KERNEL_LAUNCH_CHECK();
+      at::native::launch_legacy_kernel<128, 1>(
+          iter.numel(), [=] __device__(int idx) {
+        if (selected[1]) return;
+        if (needs_solve(idx)) {
+          int slot = atomicAdd(selected, 1);
+          selected[2 + slot] = idx;
+          return;
+        }
+
+        // Every inactive row swaps with the last remaining one in KKT.
+        // The net result is a single left rotation, even on a warm start.
+        auto off = offsets.get(idx);
+        auto order = reinterpret_cast<int*>(data[5] + off[5]);
+        int first = order[0];
+        for (int j = 1; j < nreaction; ++j) order[j-1] = order[j];
+        order[nreaction-1] = first;
+        *reinterpret_cast<int*>(data[6] + off[6]) = 0;
+        *reinterpret_cast<scalar_t*>(data[1] + off[1]) = 1.;
+        memset(data[0] + off[0], 0, nreaction * nreaction * sizeof(scalar_t));
+      });
+    }
     native::gpu_mem_kernel<32, 7>(
         iter, mem_size,
         [=] GPU_LAMBDA(char* const data[7], unsigned int strides[7],
@@ -105,7 +196,7 @@ void call_equilibrate_uv_cuda(at::TensorIterator &iter, int ngas,
                        intEng_extra_ptrs, intEng_extra_ddT_ptrs,
                        logsvp_eps, &max_iter_i, reaction_set,
                        nactive, uv_solver, work);
-      });
+      }, UvIndex{selected});
   });
 }
 
