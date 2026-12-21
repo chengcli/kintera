@@ -31,6 +31,10 @@ def _sequence(path, rho, replay=False):
     dense = torch.ones_like(rho, dtype=torch.bool)
     # The column index also identifies the mixed population in each row slice.
     mixed = (torch.arange(rho.size(1), device=rho.device) % 7 == 2).expand_as(rho)
+    # The dense bypass must also preserve the warm start for inactive cells.
+    # On this grid 122 of 128 samples are active, above the 116-cell cutoff.
+    mostly_dense = dense.clone()
+    mostly_dense[:, :3] = False
     storage = th.make_active_set_storage()
     if replay:
         assert all(not t.is_contiguous() for t in (rho, energy, y, diag))
@@ -45,7 +49,7 @@ def _sequence(path, rho, replay=False):
             gain = th.forward(rho, energy, y, True, diag)
 
     results = []
-    for active in (dense, mixed, ~dense, dense):
+    for active in (dense, mixed, ~dense, mostly_dense, dense):
         y.zero_()
         # At 210 K these partial pressures jointly supersaturate NH4SH.
         y[0] = active.to(rho.dtype) * 5.e-4
@@ -69,14 +73,14 @@ def _sequence(path, rho, replay=False):
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
-def test_uv_selection_strided_graph(tmp_path, dtype):
+@pytest.mark.parametrize("replay", [False, True], ids=["eager", "replay"])
+def test_uv_selection_strided_graph(tmp_path, dtype, replay):
     path = tmp_path / "selective.yaml"
     path.write_text(CARD)
     rho = torch.linspace(0.9, 1.1, 67 * 65, dtype=dtype, device="cuda").view(67, 65).T
     # 201 cells at most per reference call. Keep each batch's warm history.
     small = [_sequence(path, rows.contiguous()) for rows in rho.split(3)]
     expected = [torch.cat(parts) for parts in zip(*small)]
-    for replay in (False, True):
-        actual = _sequence(path, rho, replay)
-        for got, want in zip(actual, expected):
-            torch.testing.assert_close(got, want, rtol=0, atol=0)
+    actual = _sequence(path, rho, replay)
+    for got, want in zip(actual, expected):
+        torch.testing.assert_close(got, want, rtol=0, atol=0)
