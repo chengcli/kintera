@@ -8,6 +8,8 @@ All model inputs, cross sections, reference tables and observations are here.
 For the spherical transport comparison and step refinement, see
 [the corrected transport run](#compare-the-corrected-transport-with-kinetics-base).
 
+For local positive-ion chemistry, see [the paired UV runs](#compare-uv-responses-with-and-without-ions).
+
 ## Run
 
 From the repository root, use an environment with Kintera installed and
@@ -156,6 +158,134 @@ sparsity of all 14,640 nonzero vertical entries for 60 evolving species.
 The largest relative coefficient difference was 6.1e-7. This check covers
 the vertical stencil including the end cells, before external boundary
 sources and chemistry.
+
+## Compare UV responses with and without ions
+
+Use the environment above and run these commands from the repository root.
+The example includes the ion table and the photoionization data. Each run
+starts with the same neutral KB restart, transport, fixed species and
+boundary conditions. The ion runs start with zero charge carriers.
+
+```bash
+case=examples/titan_moses00
+out="$case/output/uv"
+for band in base euv lya fuv all; do
+    python "$case/with_checkout.py" run_transport.py --spectrum "$band" \
+        --output-dir "$out/neutral-$band"
+    python "$case/with_checkout.py" run_transport.py --spectrum "$band" --ions \
+        --output-dir "$out/ions-$band"
+done
+python "$case/with_checkout.py" summarize_uv.py "$out"
+```
+
+For a shorter comparison, use `base euv` in the loop and append
+`--euv-only` to the summary command. For time-step refinement, give
+both transport commands `--substeps 2` and use a fresh output directory.
+
+The `euv` run multiplies the incident flux below 1000 Å by 6, `lya`
+multiplies 1200–1230 Å by 2.9 and `fuv` multiplies 1500–2100 Å by 1.25.
+The `all` run applies all three changes. These are band perturbations
+with the same atmospheric temperature profile. The last step is 10⁷ s.
+The cumulative elapsed time is 3.09478 × 10⁷ s.
+
+### What the ion option includes
+
+- The neutral mechanism stays in place. The added network contains 46
+  singly charged positive ions, 24 primary photoionization branches,
+  586 ion-neutral reactions and 129 electron recombination channels.
+  All 739 added channels conserve atoms and charge before fixed rows
+  and external boundaries are applied.
+- The neutral and ion channels use the same attenuated photon flux.
+  For each absorber and wavelength, the neutral dissociation channels
+  retain their original cross sections. If the ion branches exceed the
+  remaining absorption, they are scaled down in proportion to their
+  partial cross sections. Secondary electron energy bins are excluded.
+- The ion densities evolve locally in each layer. Electron density equals
+  the sum of cation densities. The Jacobian includes that dependence.
+  At each nonlinear iteration a Schur complement eliminates the local
+  ion corrections, and the COEFF1 solve includes their feedback on
+  neutrals. The ion update uses the same relative tolerance as the neutral
+  update with a 10⁻¹² cm⁻³ floor in the denominator. An accepted ion
+  density below −10⁻¹² cm⁻³ before clipping fails the run.
+- The rate coefficients use the KB temperature convention with the
+  neutral temperature for all reactants, including electrons. This
+  experiment omits ion transport, negative ions, secondary electron
+  impact, aerosol growth and condensation. The original upper-boundary
+  nitrogen fluxes remain prescribed. The neutral KB profile provides
+  an initial condition and has no ion reference to validate against.
+
+### Reading the results
+
+`uv.csv` reports end-of-run values. Column integrals use COEFF1 shell
+volumes per unit surface area with endpoint averaging. Each `relative_prod`
+uses its own network's base spectrum as the denominator. The `PROD` tracer
+has only neutral production channels in this example. Ion chemistry affects
+it through the changing neutral abundances. The ion contribution to benzene
+production includes both a gross source and a net source after subtracting
+ion reactions that consume benzene. Neither proxy measures aerosol mass.
+
+Each ion `profiles.npz` adds `ion_species`, `c_ions` and `electron_density`
+in cm⁻³, plus `ion_production`, `recombination`, `ion_benzene_source`,
+`ion_benzene_net` and `charge_budget_error` in cm⁻³ s⁻¹. The last field is
+the final backward Euler change in total cations per second minus primary
+production plus recombination. The summary integrates its absolute value
+and divides by the integrated pair production. Both networks store
+`prod_source` and the selected `spectrum`.
+
+### Measured sensitivity
+
+The 60-step results below are ratios to the corresponding base spectrum.
+The last two columns count only ion reactions that produce or consume C₆H₆.
+Their denominator is the corresponding base gross or net ion source.
+
+| Spectrum | Neutral PROD | PROD with ions | Ion pairs | Gross ion source of C₆H₆ | Net ion source of C₆H₆ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| EUV ×6 | 0.9883 | 0.9890 | 6.004 | 1.180 | 1.024 |
+| Lyα ×2.9 | 1.0049 | 1.0051 | 0.998 | 1.256 | 1.272 |
+| FUV ×1.25 | 1.3081 | 1.3079 | 1.000 | 1.015 | 1.016 |
+| All three | 1.3081 | 1.3090 | 5.983 | 1.010 | 0.879 |
+
+In the base run, turning on ions changes the PROD column rate from
+3.9316 × 10⁷ to 3.9351 × 10⁷ cm⁻² s⁻¹. About 92% of this rate comes from
+below 500 km. The electron maximum occurs at 1014 km.
+It rises from 1166 to 2891 cm⁻³ under enhanced EUV. The base primary
+production rate is 1.689 × 10⁷ pairs cm⁻² s⁻¹. The relative charge budget
+error is below 10⁻⁹ for all five spectra.
+
+For the base spectrum, ions raise the C₆H₆ column on nodes at or above
+800 km from 3.71 × 10⁹ to 4.35 × 10¹¹ cm⁻². Even with ions the L80 benzene
+density reaches only 1.7% of the KB restart value. Large relative changes
+can coexist with a large absolute model discrepancy. The seven-species
+L60–L90 median difference defined above decreases from 0.465 to 0.332 dex.
+These are transient sensitivities of this reduced network.
+
+Halving each time step gives an EUV/base PROD ratio of 0.9895 with ions
+and 0.9887 without them. The pair-production ratio is 6.005. The high
+altitude benzene enhancement is less precise. At the base spectrum the
+column above 800 km falls by 30% in the neutral control and 4% in the
+ion case on refinement, changing the ion/neutral ratio from 117 to 162.
+The EUV/base ratio for the net ion source of benzene changes from 1.024
+to 0.995, so the sign of that small effect is unresolved.
+
+### Origin of the reduced ion table
+
+[cheng_ions.csv](data/model/kindata/cheng_ions.csv) retains IDs from
+`examples/titan/kindata_yy_clean/Cheng_ions_c6h7+_v3_H2CN.pun` at the
+KINETICS-base commit below. The table stores repeated species explicitly
+and uses cm³ s⁻¹ for the binary coefficients. With T₀ given by `Tmin`,
+the rate law is `A * (max(T, T0) / T0)**b * exp(C / T)`.
+
+[ion_data.py](ion_data.py) documents the extraction. Starting with positive
+binary rates involving a cation, the filter drops 157 channels with missing
+species, 12 with inconsistent atom or charge counts and five with unsupported
+rate laws. Channel 1705 has a unit coefficient over nine orders of magnitude
+above its sibling channels. It is omitted pending verification. Nine more
+channels fall outside the connected subset with direct recombination.
+For example, NH₄⁺ recombination requires NH₃ or NH₂, both absent from
+moses00. Including the NH₄⁺ formation channels without those sinks can trap
+most of the positive charge. To regenerate the table if you have the
+upstream PUN, run `python "$case/with_checkout.py" ion_data.py "$pun" --output regenerated.csv`.
+Normal runs read the bundled CSV directly.
 
 ## Data and provenance
 
