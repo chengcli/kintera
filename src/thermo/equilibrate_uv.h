@@ -20,6 +20,53 @@
 
 namespace kintera {
 
+// Share the KKT row test with the CUDA prepass. Do not replace a
+// multi-gas reaction by separate relative-humidity tests.
+template <typename T>
+DISPATCH_MACRO inline bool uv_row_active(T const* conc, T const* stoich,
+                                         int nspecies, int nreaction, int ngas,
+                                         int j, T logsvp, float logsvp_eps,
+                                         T& log_conc_sum, T& log_r) {
+  log_conc_sum = 0.0;
+  T prod = 1.0;
+  bool absent_reactant = false, absent_product = false;
+  T nu_absent = 0.;  // stoichiometry of the reactants that are absent
+  T log_nu = 0.;
+
+  // active set condition variables
+  for (int i = 0; i < nspecies; i++) {
+    T nu = -stoich[i * nreaction + j];
+    if (i < ngas && nu != 0.) {
+      if (conc[i] == 0.) {
+        absent_reactant |= nu > 0.;
+        absent_product |= nu < 0.;
+        nu_absent += nu;
+        log_nu += nu * log(fabs(nu));
+      } else {
+        log_conc_sum += nu * log(conc[i]);
+      }
+    } else if (i >= ngas && nu < 0) {  // condensed product
+      prod *= conc[i];
+    }
+  }
+
+  // Absent reactants are linearized at their saturation value nu*r*,
+  // restored from the product; rhs = nu_absent lands the step there.
+  log_r = 0.;
+  if (nu_absent != 0.) {
+    log_r = (logsvp - log_conc_sum - log_nu) / nu_absent;
+    // keep the weight 1/r* finite: it overflows float for a cold enough svp
+    T log_r_min = -0.5 * log(std::numeric_limits<T>::max());
+    log_r = fmax(log_r_min, fmin(-log_r_min, log_r));
+    log_conc_sum = logsvp - nu_absent;
+  }
+
+  // Neither direction is feasible if both sides lack a required gas.
+  if (absent_reactant && absent_product) return false;
+  return (log_conc_sum < logsvp - logsvp_eps && prod > 0.) ||
+         log_conc_sum > logsvp + logsvp_eps;
+}
+
 //! The vapour (the reactant, coefficient < 0) and the cloud (the product,
 //! coefficient > 0) of reaction `reaction_index` in the (nspecies x nreaction)
 //! stoichiometry matrix, with their coefficients; -1 when a side is absent.
@@ -405,53 +452,9 @@ DISPATCH_MACRO int equilibrate_uv(
     int last = nreaction;
     while (first < last) {
       int j = reaction_set[first];
-      T log_conc_sum = 0.0;
-      T prod = 1.0;
-      bool absent_reactant = false, absent_product = false;
-      T nu_absent = 0.;  // stoichiometry of the reactants that are absent
-      T log_nu = 0.;
-
-      // active set condition variables
-      for (int i = 0; i < nspecies; i++) {
-        T nu = -stoich[i * nreaction + j];
-        if (i < ngas && nu != 0.) {
-          if (conc[i] == 0.) {
-            absent_reactant |= nu > 0.;
-            absent_product |= nu < 0.;
-            nu_absent += nu;
-            log_nu += nu * log(fabs(nu));
-          } else {
-            log_conc_sum += nu * log(conc[i]);
-          }
-        } else if (i >= ngas && nu < 0) {  // condensed product
-          prod *= conc[i];
-        }
-      }
-
-      // Absent reactants are linearized at their saturation value nu*r*,
-      // restored from the product; rhs = nu_absent lands the step there.
-      T log_r = 0.;
-      if (nu_absent != 0.) {
-        log_r = (logsvp[j] - log_conc_sum - log_nu) / nu_absent;
-        // keep the weight 1/r* finite: it overflows float for a cold enough svp
-        T log_r_min = -0.5 * log(std::numeric_limits<T>::max());
-        log_r = fmax(log_r_min, fmin(-log_r_min, log_r));
-        log_conc_sum = logsvp[j] - nu_absent;
-      }
-
-      // Neither direction is feasible when both sides lack a required gas.
-      // Other reactions may supply it on a later outer iteration.
-      if (absent_reactant && absent_product) {
-        int tmp = reaction_set[first];
-        reaction_set[first] = reaction_set[last - 1];
-        reaction_set[last - 1] = tmp;
-        --last;
-        continue;
-      }
-
-      // active set, weight matrix and rhs vector
-      if ((log_conc_sum < (logsvp[j] - logsvp_eps) && prod > 0.) ||
-          (log_conc_sum > (logsvp[j] + logsvp_eps))) {
+      T log_conc_sum, log_r;
+      if (uv_row_active(conc, stoich, nspecies, nreaction, ngas, j, logsvp[j],
+                        logsvp_eps, log_conc_sum, log_r)) {
         for (int i = 0; i < nspecies; i++) {
           weight[first * nspecies + i] =
               logsvp_ddT[j] * intEng[i] / heat_capacity;

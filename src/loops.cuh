@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <memory>
 #include <mutex>
+#include <type_traits>
 #include <vector>
 
 // torch
@@ -82,8 +83,10 @@ void gpu_kernel(at::TensorIterator &iter, const func_t &f) {
   });
 }
 
-template <int Threads, int Arity, typename func_t>
-void gpu_mem_kernel(at::TensorIterator &iter, int work_size, const func_t &f) {
+// An optional device index map may suppress a lane by returning -1.
+template <int Threads, int Arity, typename func_t, typename Index = std::nullptr_t>
+void gpu_mem_kernel(at::TensorIterator &iter, int work_size, const func_t &f,
+                    Index index = nullptr) {
   TORCH_CHECK(iter.ninputs() + iter.noutputs() == Arity);
 
   std::array<char *, Arity> data;
@@ -114,6 +117,12 @@ void gpu_mem_kernel(at::TensorIterator &iter, int work_size, const func_t &f) {
   size_t shared = block.x * work_size;
 
   auto device_lambda = [=] __device__(int idx, char *smem) {
+    // NVCC requires capture outside the constexpr branch.
+    const auto& map = index;
+    if constexpr (!std::is_same_v<Index, std::nullptr_t>) {
+      idx = map(idx);
+      if (idx < 0) return;
+    }
     auto offsets = offset_calc.get(idx);
     int tid = threadIdx.x;
     char* work = smem + tid * work_size;

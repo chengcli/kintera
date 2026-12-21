@@ -173,6 +173,28 @@ one-cloud pairs. Gas products and shared reactants use KKT. Explicitly forcing
 ``uv-solver: partition`` on those networks raises an error. See
 :doc:`equilibrate_uv_partition` for that algorithm's separate assumptions.
 
+CUDA scheduling for UV equilibrium
+----------------------------------
+
+When ``ThermoY`` selects KKT, it can group the cells that need a phase
+adjustment so neighboring GPU threads work on those cells together.
+Every cell still uses the same phase conditions and ``ftol``. A cell with
+condensate can need evaporation even when its gas is undersaturated.
+Reactions with shared reactants use the full reaction quotient.
+
+For batches with at least 256 cells and 32-bit tensor indexing, a CUDA
+kernel tests the initial state of each cell. If every reaction in a cell
+is already in equilibrium, the kernel records one iteration and the same
+warm-start order as a first-pass KKT exit. The other cells enter a device
+queue for the full constrained solve. Its capacity is fixed by the batch
+shape. Each invocation rebuilds the queue, including during graph replay.
+
+For at least 4096 cells, a preliminary sample of 128 cells estimates how
+much work packing can save. If 116 or more require the solver, all cells
+go directly through KKT. The sample only chooses the execution strategy.
+These thresholds are performance heuristics. The CPU and partition solver
+paths retain their existing scheduling.
+
 Validation construction
 -----------------------
 

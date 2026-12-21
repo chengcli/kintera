@@ -119,3 +119,39 @@ def test_take_reads_the_one_counter(tmp_path, device):
     th.forward(rho, intEng, yfrac.clone(), False)
     assert th.take_saturation_adjustment_failures() == 1
     assert th.failures().cpu()[0].item() == 0
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA work list")
+@pytest.mark.parametrize("max_iter", [1, 40])
+def test_cuda_selective_uv_preserves_per_cell_results(tmp_path, max_iter):
+    """Compare a packed batch to the identical cells solved in short batches."""
+    path = tmp_path / "selective.yaml"
+    path.write_text(CARD.replace("max-iter: 1", f"max-iter: {max_iter}"))
+    cells = torch.tensor([CELL] * 513, device="cuda", dtype=torch.float64)
+    cells[:, 2:] = 0.
+    cells[::113, 2:] = torch.tensor(CELL[2:], device="cuda", dtype=cells.dtype)
+
+    def sequence(batch):
+        th = ThermoY(ThermoOptions.from_yaml(str(path)).uv_solver("kkt"))
+        th.to(torch.device("cuda"))
+        temp, rho, *fractions = batch.t()
+        y0 = torch.stack(fractions)
+        result = []
+        for i, initial in enumerate((y0, torch.zeros_like(y0), y0)):
+            y = initial.clone()
+            v = th.compute("DY->V", [rho, y])
+            energy = th.compute("VT->U", [v, temp])
+            diag = torch.empty_like(rho[:, None])
+            gain = th.forward(rho, energy, y, i > 0, diag)
+            order, count = th.snapshot_active_set(th.make_active_set_storage())
+            failed = int((diag < 0).sum())
+            assert th.take_saturation_adjustment_failures() == failed
+            expected = int((initial[0] > 0).sum()) if max_iter == 1 else 0
+            assert failed == expected
+            for x in (y.t(), diag, gain, order, count):
+                result.append(x.reshape(len(batch), -1).clone())
+        return result
+
+    small = [sequence(part) for part in cells.split(128)]
+    for whole, parts in zip(sequence(cells), zip(*small)):
+        assert torch.equal(whole, torch.cat(parts))
