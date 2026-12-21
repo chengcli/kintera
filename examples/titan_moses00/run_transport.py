@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import torch
+from haze import MODES, WITH_ANIONS
 from kintera.kinetics_base.titan.atmosphere import kinetics_base_titan_boundary_pin_mask
 from kintera.kinetics_base.titan.coeff1 import build_titan_coeff1
 from kintera.kinetics_base.titan.parsing import parse_kinetics_base_boundary
@@ -146,8 +147,8 @@ def run(
 ):
     if haze:
         ions = True
-    if haze != "full" and ion_sticking != 1:
-        raise ValueError("Ion sticking requires --haze full")
+    if haze not in WITH_ANIONS and ion_sticking != 1:
+        raise ValueError("Ion sticking requires anions")
     if substeps < 1 or extra_steps < 0:
         raise ValueError("Require substeps >= 1 and extra_steps >= 0")
     torch.set_default_dtype(torch.float64)
@@ -195,6 +196,7 @@ def run(
     min_fraction = 0.0
     if haze:
         history = []
+        gas_history = []
     for step, dt in enumerate(steps, start=1):
         c0 = state.concentration
         if ion is not None:
@@ -231,6 +233,8 @@ def run(
                 raise FloatingPointError(f"Negative electron density at step {step}")
             ion.linearize(state)
             history.append(ion.haze.sources(state)[0].numpy())
+            if haze == "dinitrile":
+                gas_history.append(ion.haze.gas_source[0].numpy())
         minimum = float((trial / ts.density.unsqueeze(-1)).min())
         if minimum < -1e-18:
             raise FloatingPointError(
@@ -261,6 +265,8 @@ def run(
         storage = delta[..., : ion.npos].sum(-1)
         if haze:
             diagnostics["haze_sources"] = np.stack(history)
+            if gas_history:
+                diagnostics["dinitrile_source"] = np.stack(gas_history)
             diagnostics["electron_budget_error"] = (
                 (delta - coupled.tendency[..., ion.n :]) @ ion.charge
             )[0].numpy()
@@ -351,7 +357,6 @@ if __name__ == "__main__":
         help="Couple local Cheng cations to the neutral column",
     )
     parser.add_argument("--spectrum", choices=SPECTRA, default="base")
-    from haze import MODES
 
     parser.add_argument(
         "--haze",

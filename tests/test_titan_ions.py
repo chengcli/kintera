@@ -254,3 +254,40 @@ def test_haze_mass_and_time_average(column):
     np.testing.assert_allclose(row["above_800km_g_cm-2_s-1"], w[2] * 1e-20)
     assert row["fraction_below_500km"] == 0
     assert row["anion_peak_cm-3"] == 0
+    gas = np.ones_like(source[..., 0]) * 2e-21
+    data["dinitrile_source"] = gas
+    assert (
+        measure_haze(data, np.array([0.25, 1.0, 1.0, 1.0]))["mass_g_cm-2"]
+        == row["mass_g_cm-2"]
+    )
+    retained = measure_haze(data, np.array([0.25, 1.0, 1.0, 1.0]), 0.5)
+    np.testing.assert_allclose(
+        retained["mass_g_cm-2"] - row["mass_g_cm-2"], w.sum() * 4e-21
+    )
+
+
+def test_dinitrile_product_branch(column):
+    from haze import dinitrile_rate
+    from ions import IonColumn
+
+    ts, pos = column
+    # Check the published piecewise fit. The underlying RRKM point at
+    # 175 K is 4.17e-11, about 4% higher than the sum of the fitted channels.
+    k = dinitrile_rate(torch.tensor([94.0, 150.0, 151.0, 175.0, 300.0]))
+    expected = (
+        torch.tensor([3.63286214, 3.99880530, 3.86750011, 4.00717569, 4.5708]) * 1e-11
+    )
+    torch.testing.assert_close(k, expected, rtol=2e-9, atol=0)
+    with pytest.raises(ValueError):
+        dinitrile_rate(torch.tensor([301.0]))
+    ion = IonColumn(ts, pos.core, haze="dinitrile")
+    assert ion.charge.tolist().count(-1.0) == 5
+    atom_counts = composition(ts, ion)
+    j = ion.haze.volatile.nonzero().item()
+    assert ion.haze.weights[j].sum() == 0
+    reaction = ion.stoich[len(ion.xs) + j]
+    assert reaction[ts.species.index("H")] == 1
+    assert (reaction @ atom_counts).tolist() == [-2.0, 0.0, -4.0, 0.0, -2.0, 0.0]
+    ion.linearize(ts.state)
+    assert ion.haze.gas_source.min() >= 0 and ion.haze.gas_source.max() > 0
+    assert ion.secondary.max() > 0

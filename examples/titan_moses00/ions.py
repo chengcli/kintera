@@ -4,6 +4,7 @@ import csv
 
 import numpy as np
 import torch
+from haze import ANIONS, WITH_ANIONS, Haze
 from ion_data import TABLE, primary_channels
 from kintera.atm2d.source import LocalSourceLinearization
 from kintera.kinetics_base.titan.physics import _pun_rate_constant
@@ -25,9 +26,7 @@ class IonColumn:
         binary = [(r["reactants"].split(), r["products"].split()) for r in rows]
         self.names = sorted({s for a, b in binary for s in a + b if s.endswith("+")})
         self.npos = len(self.names)
-        if haze == "full":
-            from haze import ANIONS
-
+        if haze in WITH_ANIONS:
             self.names.extend(ANIONS)
         self.charge = temp.new_ones(len(self.names))
         self.charge[self.npos :] = -1
@@ -42,8 +41,6 @@ class IonColumn:
         )
         self.haze = None
         if haze:
-            from haze import Haze
-
             self.haze = Haze(haze, sticking, species, ts, core, photo, binary, self.k)
             binary.extend(self.haze.new_binary)
             self.k = torch.cat((self.k, torch.stack(self.haze.rates, -1)), -1)
@@ -103,6 +100,7 @@ class IonColumn:
             )
             self.pairs = self.primary + self.secondary
             self.haze.terminal = rate[..., p:] @ self.haze.weights
+            self.haze.gas_source = rate[..., p:] @ self.haze.volatile
             self.mutual = rate @ (self.loss * (self.stoich[:, -1] == 0))
         jac[..., self.n : -1] += jac[..., -1:] * self.charge
         self.recombination = rate @ self.loss

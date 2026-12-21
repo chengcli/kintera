@@ -10,7 +10,7 @@ from run_transport import SPECTRA
 from summarize_uv import column_weights
 
 
-def measure_haze(data, retention):
+def measure_haze(data, retention, dinitrile_retention=0.0):
     """Return total and family rates in g cm^-2 s^-1 per Titan surface area."""
     z = data["altitude_km"]
     w = column_weights(z)
@@ -26,6 +26,18 @@ def measure_haze(data, retention):
         )
     if not np.isfinite(source).all() or (source < 0).any():
         raise ValueError("Invalid mass source")
+    gas_rate = 0.0
+    if "dinitrile_source" in data:
+        gas = data["dinitrile_source"]
+        if (
+            gas.shape != source.shape[:-1]
+            or not np.isfinite(gas).all()
+            or (gas < 0).any()
+        ):
+            raise ValueError("Invalid gas-phase dinitrile source")
+        gas_rate = w @ gas[-1]
+        source = source.copy()
+        source[..., FAMILIES.index("nitrile")] += gas * dinitrile_retention
     column = w @ source
     total = column @ retention
     # A passive bulk reservoir starts empty. There is no sedimentation or
@@ -45,6 +57,10 @@ def measure_haze(data, retention):
     result = {
         "haze_g_cm-2_s-1": total[-1],
         "mass_g_cm-2": mass,
+        "dinitrile_gas_source_g_cm-2_s-1": gas_rate,
+        "dinitrile_retention": dinitrile_retention
+        if "dinitrile_source" in data
+        else "",
         "average_g_cm-2_s-1": mass / step.sum(),
         "elapsed_s": step.sum(),
         "near_1e7_s": step.cumsum()[near],
@@ -73,7 +89,9 @@ def measure_haze(data, retention):
     return result
 
 
-def summarize(root, retention):
+def summarize(root, retention, dinitrile_retention=0.0):
+    if not 0 <= dinitrile_retention <= 1:
+        raise ValueError("Dinitrile retention must be between zero and one")
     retention = np.asarray(retention)
     if retention.shape != (len(FAMILIES),) or not np.all(
         (retention >= 0) & (retention <= 1)
@@ -102,7 +120,7 @@ def summarize(root, retention):
             np.testing.assert_array_equal(steps, data["steps"])
             if spectrum in group:
                 raise ValueError(f"Duplicate run for {key} {spectrum}")
-            group[spectrum] = measure_haze(data, retention)
+            group[spectrum] = measure_haze(data, retention, dinitrile_retention)
     if not groups:
         raise ValueError("No haze output under the specified directory")
     rows = []
@@ -145,9 +163,15 @@ if __name__ == "__main__":
         metavar=FAMILIES,
         help="Fraction of terminal material entering particles, by family",
     )
+    parser.add_argument(
+        "--dinitrile-retention",
+        type=float,
+        default=0.0,
+        help="Fraction of C4H2N2 fed to the nitrile pool in dinitrile mode only",
+    )
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    rows = summarize(args.root, np.array(args.retention))
+    rows = summarize(args.root, np.array(args.retention), args.dinitrile_retention)
     with (args.output or args.root / "haze.csv").open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=rows[0])
         writer.writeheader()

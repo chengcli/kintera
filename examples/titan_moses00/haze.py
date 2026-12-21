@@ -12,7 +12,8 @@ import torch
 
 AMU = 1.66053906660e-24
 FAMILIES = ("polyyne", "aromatic", "nitrile", "ion_pair")
-MODES = ("neutral", "primary", "impact", "full")
+MODES = ("neutral", "primary", "impact", "full", "dinitrile")
+WITH_ANIONS = ("full", "dinitrile")
 # Electron affinity in eV, radiative attachment at 300 K, H detachment.
 # Vuitton et al. (2009), Tables 1–3.
 ANIONS = {
@@ -50,6 +51,18 @@ def mass(composition):
     return AMU * (composition @ np.array([12.011, 1.008, 14.007]))
 
 
+def dinitrile_rate(temp):
+    """Sum of H-elimination channels 1a–1c from Table 3 of ACS jp2c01802."""
+    if temp.min() < 51 or temp.max() > 300:
+        raise ValueError("Dinitrile fit here covers the Titan grid from 51 to 300 K")
+    t = temp / 300.0
+    return torch.where(
+        temp <= 150,
+        2.94e-11 * t**0.18 + 1.66e-11 * t**0.25 + 1.44e-13 * t**0.89,
+        2.95e-11 * t**0.18 + 1.61e-11 * t**0.36 + 1.08e-13 * t**1.89,
+    )
+
+
 class Haze:
     """Compile extra gas sinks and map each product to one mass reservoir."""
 
@@ -81,9 +94,13 @@ class Haze:
         add(
             ["CN", "C2N2"], [], 2.19e-21 * temp**2.7 * torch.exp(-770 / temp), "nitrile"
         )
-        add(["CN", "C2H3CN"], [], 4.23e-11, "nitrile")
+        if mode == "dinitrile":
+            # Route C4H2N2 to an unresolved gas reservoir and return H.
+            add(["CN", "C2H3CN"], ["H"], dinitrile_rate(temp), "volatile")
+        else:
+            add(["CN", "C2H3CN"], [], 4.23e-11, "nitrile")
         add(["CN", "C4N2"], [], 5.4e-13, "nitrile")
-        if mode == "full":
+        if mode in WITH_ANIONS:
             for anion, (ea, attach, detach) in ANIONS.items():
                 radical = anion[:-1]
                 add(
@@ -140,8 +157,12 @@ class Haze:
         if self.poly.count_nonzero() != 6:
             raise ValueError("Unexpected moses00 polyyne reactions")
         self.weights = temp.new_zeros((len(binary) + len(self.rates), len(FAMILIES)))
+        self.volatile = temp.new_zeros(len(self.weights))
         for j, (family, solid) in self.sinks.items():
-            self.weights[j, FAMILIES.index(family)] = mass(solid)
+            if family == "volatile":
+                self.volatile[j] = mass(solid)
+            else:
+                self.weights[j, FAMILIES.index(family)] = mass(solid)
 
     def sources(self, state):
         """Last linearization's four mass fluxes on the accepted state."""
@@ -191,7 +212,7 @@ class Photoelectrons:
     def apply(self, mode, flux, y, tendency, jac):
         """Add rates and their fixed-flux derivatives before folding in [e]."""
         zero = torch.zeros_like(y[..., 0])
-        if mode not in ("impact", "full"):
+        if mode != "impact" and mode not in WITH_ANIONS:
             return zero, zero
         d_pair, d_fast = (flux @ self.kernels).reshape(*y.shape, 2).unbind(-1)
         pair = (y * d_pair).sum(-1)
