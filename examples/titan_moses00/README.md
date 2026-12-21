@@ -10,6 +10,9 @@ For the spherical transport comparison and step refinement, see
 
 For local positive-ion chemistry, see [the paired UV runs](#compare-uv-responses-with-and-without-ions).
 
+For molecular anions, secondary ionization and aerosol mass sources, see
+[the haze sensitivity experiment](HAZE.md).
+
 ## Run
 
 From the repository root, use an environment with Kintera installed and
