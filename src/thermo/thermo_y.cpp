@@ -559,10 +559,11 @@ torch::Tensor ThermoYImpl::saturation_reference(torch::Tensor const& rho_ref,
   // neither shows in inc: a negative total is kept and a failed solve moves
   // nothing. forward_increments refuses both (it zeroes the negative total)
   auto low = torch::minimum(vapor, rho_ref[law.cloud]) / rho_ref.sum(0);
-  TORCH_CHECK(low.ge(-kReferenceIncrementBound).all().item<bool>(),
-              "saturation_reference: the reference column has negative vapor or "
-              "cloud, down to ",
-              low.min().item<double>(), " of the cell density");
+  TORCH_CHECK(
+      low.ge(-kReferenceIncrementBound).all().item<bool>(),
+      "saturation_reference: the reference column has negative vapor or "
+      "cloud, down to ",
+      low.min().item<double>(), " of the cell density");
   TORCH_CHECK(torch::equal(failures, before),
               "saturation_reference: the saturation solve did not converge on "
               "the reference column");
