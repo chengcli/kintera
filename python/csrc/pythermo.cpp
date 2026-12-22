@@ -90,6 +90,10 @@ void bind_thermo(py::module& m) {
       .def("reset_reference_increment", &Y::reset_reference_increment)
       .def("equilibrate_reference", &Y::equilibrate_reference, arg("rho_ref"),
            arg("e_ref"))
+      .def("saturation_reference", &Y::saturation_reference, arg("rho_ref"),
+           arg("e_ref"))
+      .def("saturation_increments", &Y::saturation_increments, arg("ref"),
+           arg("drho"), arg("de"))
       .def("take_saturation_adjustment_failures",
            &Y::take_saturation_adjustment_failures)
       .def("failures", &Y::failures)

@@ -12,6 +12,7 @@
 #include "equilibrate_tp.h"
 #include "equilibrate_uv.h"
 #include "log_svp.hpp"
+#include "saturation_delta.h"
 #include "thermo.hpp"
 #include "thermo_dispatch.hpp"
 
@@ -131,6 +132,29 @@ void call_logsvp_inline_cpu(at::TensorIterator& iter,
   });
 }
 
+void call_saturation_delta_cpu(at::TensorIterator& iter,
+                               std::array<int64_t, 3> strides,
+                               at::Tensor const& cv, SaturationLaw const& law,
+                               double floor) {
+  int64_t grain_size =
+      std::max<int64_t>(1, iter.numel() / at::get_num_threads());
+  AT_DISPATCH_FLOATING_TYPES(iter.dtype(), "call_saturation_delta_cpu", [&] {
+    auto cv_ptr = cv.data_ptr<scalar_t>();
+    int nspecies = cv.numel();
+    iter.for_each(
+        [&](char** data, const int64_t* step, int64_t n) {
+          auto at = [&](int k, int64_t i) {
+            return reinterpret_cast<scalar_t*>(data[k] + i * step[k]);
+          };
+          for (int64_t i = 0; i < n; i++)
+            *at(1, i) = saturation_delta<scalar_t>(
+                at(0, i), strides[0], at(2, i), strides[1], *at(3, i), at(4, i),
+                strides[2], cv_ptr, nspecies, law, floor);
+        },
+        grain_size);
+  });
+}
+
 uint64_t options_digest(SpeciesThermo const& op) {  // of the content
   uint64_t h = 1469598103934665603ull;
   auto add = [&](auto const&... v) { (fnv1a(h, v), ...); };
@@ -180,11 +204,14 @@ namespace at::native {
 DEFINE_DISPATCH(call_equilibrate_tp);
 DEFINE_DISPATCH(call_equilibrate_uv);
 DEFINE_DISPATCH(call_logsvp_inline);
+DEFINE_DISPATCH(call_saturation_delta);
 
 REGISTER_ALL_CPU_DISPATCH(call_equilibrate_tp,
                           &kintera::call_equilibrate_tp_cpu);
 REGISTER_ALL_CPU_DISPATCH(call_equilibrate_uv,
                           &kintera::call_equilibrate_uv_cpu);
 REGISTER_ALL_CPU_DISPATCH(call_logsvp_inline, &kintera::call_logsvp_inline_cpu);
+REGISTER_ALL_CPU_DISPATCH(call_saturation_delta,
+                          &kintera::call_saturation_delta_cpu);
 
 }  // namespace at::native
