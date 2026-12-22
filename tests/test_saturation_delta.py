@@ -9,8 +9,10 @@ departures (forward_increments, option A) is the reference throughout.
   test_rest_is_exact_zero         zero departures return exact zero, FP32 and FP64.
   test_sub_ulp_and_nan            an excess below one ulp of the vapor total condenses;
       a NaN departure comes back as NaN and is counted as a failed cell.
-  test_refusals                   an unequilibrated reference and curves or networks
-      without a departure form are refused with the reason named.
+  test_refusals                   a reference that is unequilibrated, has negative
+      vapor or cloud, or on which the solve does not converge, and curves or networks
+      without a departure form are refused with the reason named; a state with a small
+      negative cloud is not.
   test_cuda_graph_capture         captured and replayed, equal to the eager call.
 """
 import pytest
@@ -126,17 +128,39 @@ def test_sub_ulp_and_nan(tmp_path, device):
     assert th.take_saturation_adjustment_failures() == 1
 
 
-def test_refusals(tmp_path):
-    th = _th(tmp_path)
-    rows, e, drho, de, _ = _case(th, "cpu")
+@pytest.mark.parametrize("device", DEVICES)
+def test_refusals(tmp_path, device):
+    th = _th(tmp_path, device=device)
+    rows, e, drho, de, _ = _case(th, device)
     bad = rows.clone()
     bad[1] *= 1.01
     with pytest.raises(RuntimeError, match="not equilibrated"):
         th.saturation_reference(bad, e)
     with pytest.raises(RuntimeError, match="dtype of drho"):
         th.saturation_increments(th.saturation_reference(rows, e), drho, de)
+    # dry air, vapor, cloud, temperature of one cell, all refused by forward_increments
+    cells = {"no convergence": (1.0, 12.58027901157983, 0.0, 338.0, "did not converge"),
+             "negative cloud": (1.0, 5.0e-3, -1.0e-9, 290.0, "negative vapor or cloud"),
+             "negative vapor": (1.0, -1.0e-9, 0.0, 290.0, "negative vapor or cloud")}
+    accepted = []
+    for name, (*cell, T, reason) in cells.items():
+        r = torch.tensor(cell, dtype=torch.float64, device=device).view(3, 1)
+        q = th.compute("VT->U", (r.T.contiguous(), torch.full_like(r[0], T)))
+        with pytest.raises(RuntimeError, match="not equilibrated"):
+            th.forward_increments(r, q, 0.0 * r, 0.0 * q)
+        try:
+            th.saturation_reference(r, q)
+            accepted.append(name)
+        except RuntimeError as err:
+            assert reason in str(err), (name, str(err))
+    assert not accepted, f"references accepted: {accepted}"
+    # the state may hold a small negative cloud: kept, no water added
+    ref = th.saturation_reference(rows, e).float()
+    drho.zero_(), de.zero_()
+    drho[2] = torch.where(rows[2] == 0, -1.0e-10, 0.0)
+    assert (drho[2] < 0).any() and th.saturation_increments(ref, drho, de).count_nonzero() == 0
     CURVES["h2o_ideal"] = "{formula: h2o_ideal}"  # two branches: no single departure form
-    th = _th(tmp_path, "h2o_ideal")
+    th = _th(tmp_path, "h2o_ideal", device)
     del CURVES["h2o_ideal"]
     with pytest.raises(RuntimeError, match="no departure form for h2o_ideal"):
         th.saturation_reference(rows, e)

@@ -349,8 +349,9 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   //! no FP64 and no total that is later differenced. saturation_reference
   //! returns the reference rows (SaturationRow, ...) in float64 from an
   //! equilibrated reference column, or refuses it past
-  //! kReferenceIncrementBound (host read: outside capture); the caller casts
-  //! it once to the dtype of the departures and keeps it.
+  //! kReferenceIncrementBound, with negative vapor or cloud, or when the solve
+  //! does not converge (host read: outside capture); the caller casts it once
+  //! to the dtype of the departures and keeps it.
   //! saturation_increments takes that tensor with drho and de as in
   //! forward_increments and returns the same rows; it keeps no state between
   //! calls and reads nothing back, so it can be captured after one eager call

@@ -546,6 +546,8 @@ torch::Tensor ThermoYImpl::saturation_reference(torch::Tensor const& rho_ref,
   auto ref = torch::cat({rows, eh});
   // at rest the adjustment must return exact zero: the reference is
   // equilibrated, and its residual S_h is kept, not removed
+  auto const& failures = _counter(e_ref.device());
+  auto before = failures.clone();
   auto inc = saturation_increments(ref, torch::zeros_like(rho_ref),
                                    torch::zeros_like(e_ref));
   TORCH_CHECK(inc.eq(0).all().item<bool>(),
@@ -554,6 +556,16 @@ torch::Tensor ThermoYImpl::saturation_reference(torch::Tensor const& rho_ref,
               (inc.abs() / rho_ref.sum(0)).max().item<double>(),
               " of the cell density, above the bound ",
               kReferenceIncrementBound, "; equilibrate_reference() first");
+  // neither shows in inc: a negative total is kept and a failed solve moves
+  // nothing. forward_increments refuses both (it zeroes the negative total)
+  auto low = torch::minimum(vapor, rho_ref[law.cloud]) / rho_ref.sum(0);
+  TORCH_CHECK(low.ge(-kReferenceIncrementBound).all().item<bool>(),
+              "saturation_reference: the reference column has negative vapor or "
+              "cloud, down to ",
+              low.min().item<double>(), " of the cell density");
+  TORCH_CHECK(torch::equal(failures, before),
+              "saturation_reference: the saturation solve did not converge on "
+              "the reference column");
   return ref;
 }
 
