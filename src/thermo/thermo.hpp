@@ -344,6 +344,26 @@ class ThermoYImpl : public torch::nn::Cloneable<ThermoYImpl> {
   //! increment of closure (ii) only ever removes round-off.
   torch::Tensor equilibrate_reference(torch::Tensor const& rho_ref,
                                       torch::Tensor const& e_ref);
+  //! \brief the saturation adjustment in departure form (option B of
+  //! docs/derivations/perturbation-form.md), solved in the working dtype:
+  //! no FP64 and no total that is later differenced. saturation_reference
+  //! returns the reference rows (SaturationRow, ...) in float64 from an
+  //! equilibrated reference column, or refuses it past
+  //! kReferenceIncrementBound, with negative vapor or cloud, or when the solve
+  //! does not converge (host read: outside capture); the caller casts it once
+  //! to the dtype of the departures and keeps it.
+  //! saturation_increments takes that tensor with drho and de as in
+  //! forward_increments and returns the same rows; it keeps no state between
+  //! calls and reads nothing back, so it can be captured after one eager call
+  //! in the same dtype. A cell whose transfer is within the bound returns
+  //! exact zero. One vapor-cloud pair (1:1), constant heat capacities and the
+  //! h2o_bryan, ideal (same liquid and ice branch) or antoine curve; anything
+  //! else is refused.
+  torch::Tensor saturation_reference(torch::Tensor const& rho_ref,
+                                     torch::Tensor const& e_ref);
+  torch::Tensor saturation_increments(torch::Tensor const& ref,
+                                      torch::Tensor const& drho,
+                                      torch::Tensor const& de);
   //! the setup refusal of closure (ii): forward_increments refuses a
   //! reference whose own increment, per cell, exceeds this fraction of the
   //! cell's total density: 4096 eps of the float64 solve (9.1e-13). Measured

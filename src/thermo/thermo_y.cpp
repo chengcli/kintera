@@ -6,6 +6,7 @@
 #include "eval_uhs.hpp"
 #include "h2_rotation.h"
 #include "log_svp.hpp"
+#include "saturation_delta.h"
 #include "thermo.hpp"
 #include "thermo_dispatch.hpp"
 #include "thermo_formatter.hpp"
@@ -488,6 +489,115 @@ torch::Tensor ThermoYImpl::equilibrate_reference(torch::Tensor const& rho_ref,
   forward(rho, e_ref, yfrac, /*warm_start=*/false);
   auto out = rho_ref.clone();
   out.narrow(0, 1, ny).copy_(yfrac * rho);
+  return out;
+}
+
+// the pair and curve of the departure form, or the reason there is none
+static SaturationLaw saturation_law(ThermoYImpl const& m) {
+  auto const& op = m.options;
+  auto reactions = op->reactions();
+  TORCH_CHECK(reactions.size() == 1 && m.uv_partitionable,
+              "saturation_increments: needs one vapor-cloud reaction");
+  TORCH_CHECK(m.temp_plan == SolvePlan::exact,
+              "saturation_increments: needs constant heat capacities");
+  auto const& from = *reactions[0].reactants().begin();
+  auto const& to = *reactions[0].products().begin();
+  TORCH_CHECK(from.second == 1. && to.second == 1.,
+              "saturation_increments: needs a 1:1 vapor-cloud reaction");
+  auto names = op->species();
+  auto id = [&](std::string const& s) {
+    return int(std::find(names.begin(), names.end(), s) - names.begin());
+  };
+  SaturationLaw law{id(from.first), id(to.first), 0., 0., 1.};
+  auto name = op->nucleation()->logsvp().at(0);
+  auto p = op->nucleation()->svp_params().empty()
+               ? std::vector<double>()
+               : op->nucleation()->svp_params()[0];
+  if (name == "h2o_bryan") {  // the constants of vapor_functions.h
+    law.a = 24.815845 * 273.16, law.g = 4.986009 + 1.;
+  } else if (name == "ideal" && p[2] == p[4] && p[3] == p[5]) {
+    law.a = p[2] * p[0], law.g = p[3] + 1.;
+  } else if (name == "antoine") {
+    law.a = p[1] * std::log(10.), law.c = p[2];
+  } else {
+    TORCH_CHECK(false, "saturation_increments: no departure form for ", name);
+  }
+  return law;
+}
+
+torch::Tensor ThermoYImpl::saturation_reference(torch::Tensor const& rho_ref,
+                                                torch::Tensor const& e_ref) {
+  TORCH_CHECK(rho_ref.scalar_type() == torch::kFloat64 &&
+                  e_ref.scalar_type() == torch::kFloat64 &&
+                  rho_ref.size(0) == inv_mu.numel() &&
+                  e_ref.sizes() == rho_ref.sizes().slice(1),
+              "saturation_reference: rho_ref (1 + ny, ...) and e_ref (...) "
+              "float64");
+  auto law = saturation_law(*this);
+  auto ivol = rho_ref.movedim(0, -1).contiguous();
+  auto temp = compute("VU->T", {ivol, e_ref});
+  auto svp = LogSVPFunc::call(temp, options->nucleation(), false).select(-1, 0);
+  auto rsat = svp.exp() * options->mu()[law.vapor] / (constants::Rgas * temp);
+  auto vapor = rho_ref[law.vapor];
+  auto cv = cv0.to(ivol.options()), u = u0.to(ivol.options());
+  auto rows = torch::stack({temp, (ivol * cv).sum(-1), vapor - rsat, rsat,
+                            vapor, rho_ref[law.cloud], rho_ref.sum(0)});
+  auto eh = (u + temp.unsqueeze(-1) * cv).movedim(-1, 0);
+  auto ref = torch::cat({rows, eh});
+  // at rest the adjustment must return exact zero: the reference is
+  // equilibrated, and its residual S_h is kept, not removed
+  auto const& failures = _counter(e_ref.device());
+  auto before = failures.clone();
+  auto inc = saturation_increments(ref, torch::zeros_like(rho_ref),
+                                   torch::zeros_like(e_ref));
+  TORCH_CHECK(inc.eq(0).all().item<bool>(),
+              "saturation_reference: the reference column is not equilibrated: "
+              "its own adjustment moves a species row by ",
+              (inc.abs() / rho_ref.sum(0)).max().item<double>(),
+              " of the cell density, above the bound ",
+              kReferenceIncrementBound, "; equilibrate_reference() first");
+  // neither shows in inc: a negative total is kept and a failed solve moves
+  // nothing. forward_increments refuses both (it zeroes the negative total)
+  auto low = torch::minimum(vapor, rho_ref[law.cloud]) / rho_ref.sum(0);
+  TORCH_CHECK(
+      low.ge(-kReferenceIncrementBound).all().item<bool>(),
+      "saturation_reference: the reference column has negative vapor or "
+      "cloud, down to ",
+      low.min().item<double>(), " of the cell density");
+  TORCH_CHECK(torch::equal(failures, before),
+              "saturation_reference: the saturation solve did not converge on "
+              "the reference column");
+  return ref;
+}
+
+torch::Tensor ThermoYImpl::saturation_increments(torch::Tensor const& ref,
+                                                 torch::Tensor const& drho,
+                                                 torch::Tensor const& de) {
+  int ns = inv_mu.numel();
+  TORCH_CHECK(drho.dim() >= 2 && drho.size(0) == ns &&
+                  ref.size(0) == kEh + ns &&
+                  ref.sizes().slice(1) == de.sizes() &&
+                  drho.sizes().slice(1) == de.sizes() &&
+                  ref.scalar_type() == drho.scalar_type(),
+              "saturation_increments: ref from saturation_reference() cast to "
+              "the dtype of drho (1 + ny, ...), de (...)");
+  auto law = saturation_law(*this);
+  auto out = torch::empty(drho.sizes(), drho.options());
+  auto status = torch::empty(de.sizes(), de.options());
+  auto iter = at::TensorIteratorConfig()
+                  .resize_outputs(false)
+                  .add_owned_output(out.select(0, 0))
+                  .add_output(status)
+                  .add_owned_input(drho.select(0, 0))
+                  .add_input(de)
+                  .add_owned_input(ref.select(0, 0))
+                  .build();
+  std::array<int64_t, 3> strides{out.stride(0), drho.stride(0), ref.stride(0)};
+  at::native::call_saturation_delta(de.device().type(), iter, strides,
+                                    tables_for(options, de)->cv0, law,
+                                    kReferenceIncrementBound);
+  // counted like forward()'s, never read here
+  _counter(de.device())[0].add_((status < 0).sum());
   return out;
 }
 

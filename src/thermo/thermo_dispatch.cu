@@ -9,6 +9,7 @@
 #include <kintera/loops.cuh>
 #include "equilibrate_tp.h"
 #include "equilibrate_uv.h"
+#include "saturation_delta.h"
 #include "thermo_dispatch.hpp"
 
 namespace kintera {
@@ -227,6 +228,32 @@ void call_logsvp_inline_cuda(at::TensorIterator &iter,
   });
 }
 
+void call_saturation_delta_cuda(at::TensorIterator &iter,
+                                std::array<int64_t, 3> strides,
+                                at::Tensor const& cv,
+                                SaturationLaw const& law, double floor) {
+  at::cuda::CUDAGuard device_guard(iter.device());
+
+  AT_DISPATCH_FLOATING_TYPES(iter.dtype(), "call_saturation_delta_cuda", [&] {
+    auto cv_ptr = cv.data_ptr<scalar_t>();
+    int nspecies = cv.numel();
+    int64_t so = strides[0], sd = strides[1], sr = strides[2];
+    SaturationLaw pair = law;
+    scalar_t bound = floor;
+
+    native::gpu_kernel<5>(
+        iter, [=] GPU_LAMBDA (char* const data[5], unsigned int off[5]) {
+          auto out = reinterpret_cast<scalar_t*>(data[0] + off[0]);
+          auto status = reinterpret_cast<scalar_t*>(data[1] + off[1]);
+          auto drho = reinterpret_cast<scalar_t*>(data[2] + off[2]);
+          auto de = reinterpret_cast<scalar_t*>(data[3] + off[3]);
+          auto ref = reinterpret_cast<scalar_t*>(data[4] + off[4]);
+          *status = saturation_delta<scalar_t>(out, so, drho, sd, *de, ref, sr,
+                                               cv_ptr, nspecies, pair, bound);
+        });
+  });
+}
+
 }  // namespace kintera
 
 namespace at::native {
@@ -239,5 +266,8 @@ REGISTER_CUDA_DISPATCH(call_equilibrate_uv,
 
 REGISTER_CUDA_DISPATCH(call_logsvp_inline,
                        &kintera::call_logsvp_inline_cuda);
+
+REGISTER_CUDA_DISPATCH(call_saturation_delta,
+                       &kintera::call_saturation_delta_cuda);
 
 }  // namespace at::native
